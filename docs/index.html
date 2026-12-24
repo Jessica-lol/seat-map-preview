@@ -2,225 +2,683 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>座位拜访地图</title>
 <style>
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --canvas-outer: #e9eef5;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #94a3b8;
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --target: #10b981;
+    --target-soft: #ecfdf5;
+    --target-text: #047857;
+    --nontarget: #ef4444;
+    --nontarget-soft: #fef2f2;
+    --nontarget-text: #b91c1c;
+    --unknown: #64748b;
+    --unknown-soft: #f1f5f9;
+    --amber: #f59e0b;
+    --guide: #f43f5e;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, .08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, .16);
+    --radius-sm: 8px;
+    --radius: 12px;
+    --radius-lg: 16px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
-    font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: #f2f4f7; color: #1f2329;
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #dce3ee; color: var(--text);
     display: flex; justify-content: center;
+    font-variant-numeric: tabular-nums;
   }
   #app {
-    width: 100%; max-width: 520px; height: 100%; min-height: 100dvh;
-    display: flex; flex-direction: column; position: relative; background: #f2f4f7;
+    width: 100%; max-width: 520px; height: 100%; height: 100dvh;
+    display: flex; flex-direction: column; position: relative; background: var(--bg);
+    overflow: hidden;
   }
+  @media (min-width: 540px) {
+    #app {
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, .06), 0 20px 60px rgba(15, 23, 42, .14);
+    }
+  }
+  svg.ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.ico.sm { width: 15px; height: 15px; }
+
+  /* 顶部栏 */
   header {
-    display: flex; align-items: center; gap: 6px; padding: 10px 12px;
-    background: #fff; border-bottom: 1px solid #e5e8ee; position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px; min-height: 54px;
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 10; flex: none;
   }
-  header h1 { flex: 1; font-size: 17px; margin: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .head-title { flex: 1; min-width: 0; text-align: center; }
+  .head-title h1 {
+    font-size: 16.5px; font-weight: 700; margin: 0; letter-spacing: -.01em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .head-title .head-sub {
+    font-size: 11.5px; color: var(--text-2); margin-top: 1px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .icon-btn {
-    width: 36px; height: 36px; border: 0; border-radius: 8px; background: #f2f4f7;
-    font-size: 18px; cursor: pointer; color: #1f2329; display: flex; align-items: center; justify-content: center; flex: none;
+    width: 36px; height: 36px; border: 1px solid transparent; border-radius: 10px;
+    background: var(--surface-2); color: var(--text);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    flex: none; transition: background .15s, transform .12s;
   }
-  .icon-btn.hidden { visibility: hidden; }
-  main { flex: 1; overflow-y: auto; padding: 12px; }
+  .icon-btn:active { transform: scale(.93); background: var(--border); }
+  .icon-btn.hidden { visibility: hidden; pointer-events: none; }
+  .pill-btn {
+    height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex: none;
+    transition: background .15s, transform .12s;
+  }
+  .pill-btn:active { transform: scale(.95); background: var(--surface-2); }
+
+  /* 主体 */
+  main { flex: 1; overflow-y: auto; padding: 14px 14px calc(24px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
+  main.map-mode { padding: 0; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+  /* 搜索框与统计头 */
+  .search-wrap {
+    position: relative; margin-bottom: 12px;
+  }
+  .search-wrap svg.ico {
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    color: var(--text-3); pointer-events: none;
+  }
+  .search-wrap input {
+    width: 100%; height: 42px; padding: 0 36px 0 38px;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--surface); font-size: 14.5px; color: var(--text); font-family: inherit;
+    box-shadow: var(--shadow-sm); outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .search-wrap input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  .search-clear {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 24px; height: 24px; border: 0; border-radius: 50%;
+    background: var(--unknown-soft); color: var(--text-2); cursor: pointer;
+    display: none; align-items: center; justify-content: center; font-size: 12px;
+  }
+  .search-clear.show { display: flex; }
+
+  .summary-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;
+  }
+  .stat-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; box-shadow: var(--shadow-sm);
+  }
+  .stat-box .num { font-size: 19px; font-weight: 700; line-height: 1.2; color: var(--text); }
+  .stat-box .num.green { color: var(--target-text); }
+  .stat-box .lbl { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
+
+  .sec-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 4px 2px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2);
+  }
+  .text-action {
+    border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 3px; padding: 4px 2px;
+  }
+
+  /* 列表卡片 */
   .card-list { display: flex; flex-direction: column; gap: 10px; }
   .card {
-    background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
-    display: flex; align-items: center; gap: 10px; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px; box-shadow: var(--shadow-sm);
+    display: flex; align-items: center; gap: 12px; cursor: pointer;
+    transition: transform .12s, box-shadow .15s, border-color .15s;
   }
+  .card:active { transform: scale(.985); border-color: var(--border-strong); }
+  .card-ico {
+    width: 42px; height: 42px; border-radius: 11px; flex: none;
+    background: var(--primary-soft); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card-ico.lab { background: #ecfeff; color: #0891b2; }
   .card .grow { flex: 1; min-width: 0; }
-  .card .name { font-weight: 600; font-size: 16px; }
-  .card .sub { color: #6b7280; font-size: 13px; margin-top: 2px; }
-  .card .del { border: 0; background: none; color: #9aa0a6; font-size: 18px; padding: 6px 8px; cursor: pointer; }
-  .add-row { display: flex; gap: 8px; margin-top: 12px; }
-  .add-row input {
-    flex: 1; min-width: 0; padding: 11px 12px; border: 1px solid #d5dae2; border-radius: 10px; font-size: 15px; background: #fff;
+  .card .name { font-weight: 700; font-size: 15.5px; color: var(--text); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .sub { color: var(--text-2); font-size: 12.5px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .badge {
+    font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px; line-height: 1.4;
   }
-  .add-row button, .btn {
-    border: 0; border-radius: 10px; padding: 11px 16px; background: #1f6feb; color: #fff; font-size: 15px; cursor: pointer; white-space: nowrap;
+  .badge i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .badge.target { background: var(--target-soft); color: var(--target-text); }
+  .badge.target i { background: var(--target); }
+  .badge.nontarget { background: var(--nontarget-soft); color: var(--nontarget-text); }
+  .badge.nontarget i { background: var(--nontarget); }
+  .badge.muted { background: var(--unknown-soft); color: var(--text-2); }
+  .card-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  .card-act {
+    width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--text-3); cursor: pointer; display: flex; align-items: center; justify-content: center;
   }
-  .empty { text-align: center; color: #8a919c; padding: 40px 12px; }
-  .hint { color: #6b7280; font-size: 12.5px; margin: 8px 2px 0; }
+  .card-act:active { background: var(--unknown-soft); color: var(--text); }
+  .card-act.danger:active { background: var(--nontarget-soft); color: var(--nontarget); }
 
-  /* 地图 */
-  .toolbar { display: flex; gap: 6px; margin-bottom: 10px; }
-  .toolbar button {
-    flex: 1; padding: 9px 4px; border: 1px solid #d5dae2; border-radius: 10px; background: #fff; font-size: 14px; cursor: pointer;
+  /* 搜索结果命中客户 */
+  .hit-group-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 12px 2px 8px; }
+  .hit-avatar {
+    width: 36px; height: 36px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; flex: none;
   }
-  .toolbar button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .hit-avatar.target { background: var(--target); }
+  .hit-avatar.nontarget { background: var(--nontarget); }
+  .hit-avatar.unknown { background: var(--unknown); }
+
+  /* 添加表单条 */
+  .add-box {
+    margin-top: 14px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px; box-shadow: var(--shadow-sm);
+  }
+  .add-row { display: flex; gap: 8px; }
+  .add-row input {
+    flex: 1; min-width: 0; height: 42px; padding: 0 12px;
+    border: 1px solid var(--border); border-radius: 10px; font-size: 14.5px;
+    background: var(--surface-2); color: var(--text); font-family: inherit; outline: none;
+  }
+  .add-row input:focus { background: var(--surface); border-color: var(--primary); }
+  .add-note {
+    width: 100%; height: 38px; padding: 0 12px; margin-top: 8px;
+    border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px;
+    background: var(--surface-2); color: var(--text); font-family: inherit; outline: none;
+  }
+  .add-note:focus { background: var(--surface); border-color: var(--primary); }
+  .btn {
+    border: 0; border-radius: 10px; height: 42px; padding: 0 16px;
+    background: var(--primary); color: #fff; font-size: 14.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: background .15s, transform .12s;
+  }
+  .btn:active { transform: scale(.96); background: var(--primary-dark); }
+  .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .btn.danger { background: var(--nontarget-soft); color: var(--nontarget-text); border: 1px solid #fecaca; }
+  .btn.block { width: 100%; }
+  .empty {
+    text-align: center; color: var(--text-3); padding: 44px 20px;
+    background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 14px;
+    font-size: 14px;
+  }
+  .hint { color: var(--text-2); font-size: 12px; margin: 10px 4px 0; line-height: 1.5; }
+
+  /* 地图全屏工作区 */
   #canvas {
-    position: relative; width: 100%; height: 62vh; min-height: 340px; background: #fff;
-    border: 1px solid #dfe3ea; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none;
+    position: relative; flex: 1; width: 100%; background: var(--canvas-outer);
+    overflow: hidden; touch-action: none; user-select: none;
   }
   #world {
-    position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0;
-    background-image: linear-gradient(#eef1f5 1px, transparent 1px), linear-gradient(90deg, #eef1f5 1px, transparent 1px);
+    position: absolute; left: 0; top: 0; width: 640px; height: 740px; transform-origin: 0 0;
+    background-color: #ffffff;
+    background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
     background-size: 24px 24px;
+    border-radius: 16px;
+    box-shadow: 0 0 0 1.5px #cbd5e1, 0 10px 30px rgba(15, 23, 42, .08);
   }
-  .zoomrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: #4b5563; }
-  .zoomrow button {
-    border: 1px solid #d5dae2; background: #fff; border-radius: 8px; padding: 5px 12px; font-size: 14px; cursor: pointer;
+  .room-tag {
+    position: absolute; left: 16px; top: 12px; font-size: 13px; font-weight: 600;
+    color: var(--text-3); pointer-events: none; letter-spacing: .04em;
   }
-  .zoomrow .pctLabel { min-width: 44px; text-align: center; }
-  .item { position: absolute; touch-action: none; }
-  .item.bench {
-    background: #dbe8ff; border: 1.5px solid #5b8def; border-radius: 6px;
-    display: flex; align-items: center; justify-content: center; color: #2c5fc4; font-size: 12px;
-  }
-  .item.bench.resizing { border-style: dashed; opacity: .8; }
-  .item.seat {
-    width: 38px; height: 38px; aspect-ratio: 1; border-radius: 50%;
-    margin: -19px 0 0 -19px;
-    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #fff;
-    border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); cursor: pointer;
-  }
-  .item.seat.vacant { background: #fff; color: #8a919c; border: 2px dashed #9aa3b0; box-shadow: none; }
-  .item.seat.target { background: #2e9e5b; }
-  .item.seat.nontarget { background: #d9534f; }
-  .item.seat.unknown { background: #8a919c; }
-  .item.seat .cnt {
-    position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; border-radius: 8px;
-    background: #ffb020; color: #fff; font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px;
-  }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: #4b5563; font-size: 12.5px; margin-top: 10px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-  .legend .bench-ico { width: 16px; height: 9px; border-radius: 2px; vertical-align: -1px; }
-  .snap-btn {
-    margin-left: auto; border: 1px solid #d5dae2; background: #fff; border-radius: 999px;
-    padding: 3px 10px; font-size: 12.5px; color: #4b5563; cursor: pointer; line-height: 1.3;
-  }
-  .snap-btn.on { background: #e8f1ff; border-color: #1f6feb; color: #1f6feb; }
-  .guide { position: absolute; background: #ff5a5f; pointer-events: none; z-index: 3; opacity: .85; }
-  .guide.v { top: 0; bottom: 0; width: 1px; }
-  .guide.h { left: 0; right: 0; height: 1px; }
-  .snap-readout {
-    position: absolute; left: 8px; bottom: 8px; z-index: 6; pointer-events: none;
-    background: rgba(31,35,41,.82); color: #fff; font-size: 12px; line-height: 1.4;
-    padding: 4px 9px; border-radius: 999px; white-space: nowrap;
-  }
-  .snap-readout b { font-weight: 600; color: #ffd166; }
 
-  /* 详情弹层 */
+  /* 悬浮筛选栏（画布顶部） */
+  .map-filter-bar {
+    position: absolute; left: 10px; right: 10px; top: 10px; z-index: 6;
+    display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    pointer-events: none; padding-bottom: 2px;
+  }
+  .map-filter-bar::-webkit-scrollbar { display: none; }
+  .filter-chip {
+    pointer-events: auto; flex: none;
+    height: 30px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid rgba(226, 232, 240, .95);
+    background: rgba(255, 255, 255, .92); backdrop-filter: blur(10px);
+    font-size: 12px; font-weight: 600; color: var(--text-2);
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    box-shadow: var(--shadow-sm); transition: all .15s;
+  }
+  .filter-chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .filter-chip .dot.vacant { background: #fff; border: 1.5px dashed #94a3b8; }
+  .filter-chip.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .filter-chip.on[data-f="target"] { background: var(--target); border-color: var(--target); }
+  .filter-chip.on[data-f="nontarget"] { background: var(--nontarget); border-color: var(--nontarget); }
+  .filter-chip.on[data-f="unknown"] { background: var(--unknown); border-color: var(--unknown); }
+
+  /* 删除模式顶部警示条 */
+  .mode-banner {
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%); z-index: 6;
+    background: rgba(15, 23, 42, .84); color: #fff; font-size: 12px; font-weight: 500;
+    padding: 5px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+    box-shadow: var(--shadow-md); max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
+  }
+  .mode-banner.danger { background: rgba(220, 38, 38, .92); }
+
+  /* 右侧悬浮画布控制簇 */
+  .map-controls {
+    position: absolute; right: 10px; bottom: calc(82px + var(--safe-b)); z-index: 7;
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .ctrl-group {
+    background: rgba(255, 255, 255, .94); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow-md); overflow: hidden;
+    display: flex; flex-direction: column; width: 40px;
+  }
+  .ctrl-btn {
+    width: 40px; height: 38px; border: 0; background: transparent; color: var(--text);
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; position: relative; transition: background .12s;
+  }
+  .ctrl-btn + .ctrl-btn { border-top: 1px solid var(--border); }
+  .ctrl-btn:active { background: var(--surface-2); }
+  .ctrl-btn.on { color: var(--primary); background: var(--primary-soft); }
+  .zoom-pill {
+    font-size: 10.5px; font-weight: 700; color: var(--text-2);
+    background: rgba(255, 255, 255, .92); border: 1px solid var(--border);
+    padding: 2px 6px; border-radius: 999px; box-shadow: var(--shadow-sm);
+  }
+
+  /* 实验台选中操作浮条 */
+  .bench-bar {
+    position: absolute; left: 50%; bottom: calc(82px + var(--safe-b)); transform: translateX(-50%);
+    z-index: 8; background: rgba(15, 23, 42, .92); backdrop-filter: blur(12px);
+    color: #fff; border-radius: 999px; padding: 5px 8px;
+    display: flex; align-items: center; gap: 4px; box-shadow: var(--shadow-lg);
+  }
+  .bench-bar button {
+    border: 0; background: transparent; color: #fff; font-size: 12.5px; font-weight: 600;
+    padding: 6px 10px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .bench-bar button:active { background: rgba(255, 255, 255, .16); }
+  .bench-bar button.del { color: #fca5a5; }
+  .bench-bar .sep { width: 1px; height: 14px; background: rgba(255, 255, 255, .2); }
+
+  /* 底部悬浮工具栏（拇指区） */
+  .bottom-dock {
+    position: absolute; left: 12px; right: 12px; bottom: calc(12px + var(--safe-b)); z-index: 7;
+    background: rgba(255, 255, 255, .95); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 5px; box-shadow: var(--shadow-lg);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  }
+  .dock-btn {
+    border: 0; background: transparent; border-radius: 12px; padding: 7px 4px;
+    color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    transition: background .15s, color .15s, transform .12s;
+  }
+  .dock-btn:active { transform: scale(.94); }
+  .dock-btn.on { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(37, 99, 235, .28); }
+  .dock-btn.on[data-tool="delete"] { background: var(--nontarget); box-shadow: 0 2px 8px rgba(239, 68, 68, .28); }
+
+  /* 画布元素：实验台 & 座位 */
+  .item { position: absolute; touch-action: none; }
+  .item.dimmed { opacity: .2; }
+  .item.bench {
+    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+    border: 2px solid #93c5fd; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    color: #1e40af; font-size: 15px; font-weight: 700; letter-spacing: .02em;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 5px rgba(37, 99, 235, .1);
+    cursor: move; padding: 4px 8px; text-align: center;
+  }
+  .item.bench.selected {
+    border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .22);
+  }
+  .item.bench.resizing { border-style: dashed; opacity: .82; }
+  .resize-handle {
+    position: absolute; right: -8px; bottom: -8px; width: 22px; height: 22px;
+    border-radius: 50%; background: var(--primary); border: 2.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, .25); cursor: nwse-resize; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .resize-handle::after {
+    content: ""; width: 7px; height: 7px; border-right: 2px solid #fff; border-bottom: 2px solid #fff;
+    transform: translate(-1px, -1px);
+  }
+
+  .item.seat {
+    width: 52px; height: 52px; aspect-ratio: 1; border-radius: 50%;
+    margin: -26px 0 0 -26px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: #fff;
+    border: 3px solid #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .22);
+    cursor: pointer; transition: transform .12s, box-shadow .15s, opacity .15s;
+  }
+  .item.seat.dragging { transform: scale(1.1); box-shadow: 0 8px 20px rgba(15, 23, 42, .28); z-index: 5; }
+  .item.seat.vacant {
+    background: #fff; color: var(--text-3); border: 2.5px dashed #94a3b8; box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+    font-size: 22px; font-weight: 500;
+  }
+  .item.seat.target { background: linear-gradient(145deg, #10b981, #059669); }
+  .item.seat.nontarget { background: linear-gradient(145deg, #ef4444, #dc2626); }
+  .item.seat.unknown { background: linear-gradient(145deg, #64748b, #475569); }
+  .item.seat.pulse { animation: seatPulse 1.4s ease-out 2; }
+  @keyframes seatPulse {
+    0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .65), 0 2px 6px rgba(15, 23, 42, .22); }
+    70% { box-shadow: 0 0 0 14px rgba(37, 99, 235, 0), 0 2px 6px rgba(15, 23, 42, .22); }
+    100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0), 0 2px 6px rgba(15, 23, 42, .22); }
+  }
+  .item.seat .cnt {
+    position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; border-radius: 9px;
+    background: var(--amber); color: #fff; font-size: 10px; font-weight: 700; line-height: 17px;
+    text-align: center; padding: 0 4px; border: 1.5px solid #fff;
+  }
+  .item.seat .media-dot {
+    position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--primary); border: 1.5px solid #fff;
+  }
+  #canvas.delete-mode .item.seat,
+  #canvas.delete-mode .item.bench {
+    outline: 2px dashed rgba(239, 68, 68, .55); outline-offset: 2px;
+  }
+
+  /* 对齐参考线与提示 */
+  .guide { position: absolute; pointer-events: none; z-index: 4; opacity: .9; }
+  .guide.v { top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--guide); }
+  .guide.h { left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--guide); }
+  .snap-readout {
+    position: absolute; left: 12px; bottom: calc(84px + var(--safe-b)); z-index: 8; pointer-events: none;
+    background: rgba(15, 23, 42, .88); color: #fff; font-size: 12px; line-height: 1.4;
+    padding: 5px 11px; border-radius: 999px; white-space: nowrap; box-shadow: var(--shadow-md);
+  }
+  .snap-readout b { font-weight: 700; color: #fde047; }
+
+  /* 底部弹层 */
   #overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; z-index: 20;
-    align-items: flex-end; justify-content: center;
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px);
+    display: flex; z-index: 30; align-items: flex-end; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
   }
-  #overlay.show { display: flex; }
+  #overlay.show { opacity: 1; pointer-events: auto; }
   #sheet {
-    width: 100%; max-width: 520px; max-height: 88dvh; overflow-y: auto; background: #fff;
-    border-radius: 16px 16px 0 0; padding: 16px; padding-bottom: 24px;
+    width: 100%; max-width: 520px; max-height: 90dvh; overflow-y: auto;
+    background: var(--bg); border-radius: 20px 20px 0 0;
+    padding: 8px 16px calc(24px + var(--safe-b));
+    transform: translateY(28px); transition: transform .22s cubic-bezier(.22, 1, .36, 1);
+    -webkit-overflow-scrolling: touch;
   }
-  #sheet .sheet-head { display: flex; align-items: center; margin-bottom: 12px; }
-  #sheet .sheet-head h2 { flex: 1; margin: 0; font-size: 17px; }
-  #sheet .sheet-head button { border: 0; background: #f2f4f7; border-radius: 8px; padding: 7px 14px; font-size: 15px; cursor: pointer; }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 13px; color: #6b7280; margin-bottom: 4px; }
-  .field input, .field textarea, .field select {
-    width: 100%; padding: 10px 12px; border: 1px solid #d5dae2; border-radius: 10px; font-size: 15px; font-family: inherit; background: #fff;
+  #overlay.show #sheet { transform: translateY(0); }
+  .sheet-handle {
+    width: 38px; height: 4px; border-radius: 2px; background: var(--border-strong);
+    margin: 4px auto 12px;
   }
-  .field textarea { min-height: 60px; resize: vertical; }
-  .seg { display: flex; gap: 8px; }
-  .seg button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1.5px solid #d5dae2; background: #fff; font-size: 14px; cursor: pointer; }
-  .seg button.on[data-v="target"] { background: #2e9e5b; border-color: #2e9e5b; color: #fff; }
-  .seg button.on[data-v="nontarget"] { background: #d9534f; border-color: #d9534f; color: #fff; }
-  .seg button.on[data-v="unknown"] { background: #8a919c; border-color: #8a919c; color: #fff; }
-  .row2 { display: flex; gap: 8px; }
-  .row2 > * { flex: 1; min-width: 0; }
-  .visit {
-    border: 1px solid #e5e8ee; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 8px; align-items: flex-start;
+  .sheet-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
   }
-  .visit .vbody { flex: 1; min-width: 0; }
-  .visit .vdate { font-size: 12.5px; color: #6b7280; }
-  .visit .vnote { font-size: 14.5px; word-break: break-word; }
-  .visit .vdel { border: 0; background: none; color: #9aa0a6; font-size: 16px; cursor: pointer; padding: 0 4px; }
-  .visits-empty { color: #8a919c; font-size: 13px; margin-bottom: 8px; }
-  .vphotos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .vphotos img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; display: block; cursor: pointer; }
-  .vaudio { margin-top: 6px; }
-  .vaudio audio { width: 100%; height: 34px; }
-  .vattach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+  .sheet-avatar {
+    width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; flex: none;
+    background: var(--unknown); transition: background .15s;
+  }
+  .sheet-avatar.target { background: var(--target); }
+  .sheet-avatar.nontarget { background: var(--nontarget); }
+  .sheet-avatar.unknown { background: var(--unknown); }
+  .sheet-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-done {
+    border: 0; background: var(--primary); color: #fff; border-radius: 10px;
+    padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .sheet-done:active { background: var(--primary-dark); }
+  .sheet-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow-sm);
+  }
+  .sheet-card-title {
+    font-size: 13px; font-weight: 700; color: var(--text); margin: 0 0 10px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sheet-card-title span.sub { font-weight: 500; color: var(--text-3); font-size: 12px; }
+
+  .field { margin-bottom: 11px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+  .field input, .field textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+    font-size: 14.5px; font-family: inherit; background: var(--surface-2); color: var(--text);
+    outline: none; transition: border-color .15s, background .15s;
+  }
+  .field input:focus, .field textarea:focus { background: var(--surface); border-color: var(--primary); }
+  .field textarea { min-height: 70px; resize: vertical; line-height: 1.5; }
+  .input-with-act { display: flex; gap: 6px; align-items: center; }
+  .input-with-act input { flex: 1; min-width: 0; }
+  .mini-act {
+    height: 40px; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--primary); font-size: 13px; font-weight: 600;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; flex: none;
+  }
+  .mini-act:active { background: var(--primary-soft); }
+
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .seg button {
+    padding: 9px 4px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--text-2); font-size: 13.5px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: all .15s;
+  }
+  .seg button i { width: 8px; height: 8px; border-radius: 50%; }
+  .seg button[data-v="target"] i { background: var(--target); }
+  .seg button[data-v="nontarget"] i { background: var(--nontarget); }
+  .seg button[data-v="unknown"] i { background: var(--unknown); }
+  .seg button.on[data-v="target"] { background: var(--target); border-color: var(--target); color: #fff; }
+  .seg button.on[data-v="nontarget"] { background: var(--nontarget); border-color: var(--nontarget); color: #fff; }
+  .seg button.on[data-v="unknown"] { background: var(--unknown); border-color: var(--unknown); color: #fff; }
+  .seg button.on i { background: #fff; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* 照片网格 */
+  .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .photo-thumb { position: relative; width: 74px; height: 74px; border-radius: 10px; overflow: hidden; background: var(--surface-2); flex: none; border: 1px solid var(--border); }
+  .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
+  .photo-thumb .pdel {
+    position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: 0;
+    background: rgba(15, 23, 42, .68); color: #fff; font-size: 11px; line-height: 20px; text-align: center; cursor: pointer; padding: 0;
+  }
+  .photo-add {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    width: 74px; height: 74px; border-radius: 10px;
+    border: 1.5px dashed var(--border-strong); color: var(--text-2); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; background: var(--surface-2); flex: none;
+  }
+  .photo-add:active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+
+  /* 拜访时间线 */
+  .visit-composer {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    margin-bottom: 12px;
+  }
+  .add-visit-top { display: flex; gap: 6px; margin-bottom: 8px; }
+  .add-visit-top input[type=date] {
+    width: 132px; flex: none; height: 38px; padding: 0 8px;
+    border: 1px solid var(--border); border-radius: 9px; font-size: 13.5px; font-family: inherit; background: var(--surface); color: var(--text);
+  }
+  .add-visit-top input[type=text] {
+    flex: 1; min-width: 0; height: 38px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: 9px; font-size: 14px; font-family: inherit; background: var(--surface); color: var(--text);
+  }
+  .vattach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .attach-btn {
-    border: 1px solid #d5dae2; background: #fff; border-radius: 10px; padding: 8px 12px; font-size: 13.5px;
-    color: #1f2329; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    border: 1px solid var(--border); background: var(--surface); border-radius: 9px; height: 34px; padding: 0 10px;
+    font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
   }
-  .attach-btn.rec { border-color: #d9534f; color: #d9534f; }
-  .attach-btn.recording { background: #d9534f; color: #fff; border-color: #d9534f; }
-  .vattach-tip { font-size: 12.5px; color: #6b7280; }
+  .attach-btn.recording { background: var(--nontarget); color: #fff; border-color: var(--nontarget); }
+  .vattach .submit-visit {
+    margin-left: auto; border: 0; border-radius: 9px; height: 34px; padding: 0 14px;
+    background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .vattach-tip { width: 100%; font-size: 12px; color: var(--text-2); margin-top: 2px; }
   .draft-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-  .draft-preview .thumb { position: relative; width: 56px; height: 56px; border-radius: 6px; overflow: hidden; }
+  .draft-preview .thumb { position: relative; width: 54px; height: 54px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
   .draft-preview .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .draft-preview .thumb button {
     position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: 0;
-    background: rgba(0,0,0,.55); color: #fff; font-size: 10px; line-height: 18px; padding: 0; cursor: pointer;
+    background: rgba(15, 23, 42, .65); color: #fff; font-size: 10px; line-height: 18px; padding: 0; cursor: pointer;
   }
-  .draft-preview audio { height: 32px; max-width: 220px; }
-  .draft-preview .a-del { border: 0; background: #f2f4f7; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: #6b7280; cursor: pointer; }
-  .add-visit { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
-  .add-visit input[type=date] { width: 130px; flex: none; }
-  .add-visit input { padding: 9px 10px; border: 1px solid #d5dae2; border-radius: 10px; font-size: 14px; font-family: inherit; min-width: 0; }
-  .add-visit input[type=text] { flex: 1; }
-  .add-visit button { border: 0; border-radius: 10px; padding: 9px 12px; background: #1f6feb; color: #fff; font-size: 14px; cursor: pointer; white-space: nowrap; }
-  .section-title { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
-  .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .photo-thumb { position: relative; width: 72px; height: 72px; border-radius: 8px; overflow: hidden; background: #f2f4f7; flex: none; }
-  .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
-  .photo-thumb .pdel {
-    position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0;
-    background: rgba(0,0,0,.55); color: #fff; font-size: 11px; line-height: 20px; text-align: center; cursor: pointer; padding: 0;
+  .draft-preview audio { height: 32px; max-width: 210px; }
+  .draft-preview .a-del { border: 0; background: var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+
+  .timeline { position: relative; padding-left: 16px; }
+  .timeline::before {
+    content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--border);
   }
-  .photo-add {
-    display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 8px;
-    border: 1.5px dashed #9aa3b0; color: #6b7280; font-size: 13px; cursor: pointer; background: #fff; flex: none;
+  .visit {
+    position: relative; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 11px; padding: 10px 12px; margin-bottom: 8px;
+    display: flex; gap: 8px; align-items: flex-start;
   }
+  .visit:last-child { margin-bottom: 0; }
+  .visit::before {
+    content: ""; position: absolute; left: -15px; top: 14px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--primary); border: 2px solid var(--surface);
+  }
+  .visit .vbody { flex: 1; min-width: 0; }
+  .visit .vdate { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .visit .vnote { font-size: 14px; color: var(--text); margin-top: 2px; word-break: break-word; }
+  .visit .vdel { border: 0; background: none; color: var(--text-3); font-size: 14px; cursor: pointer; padding: 2px 4px; }
+  .visits-empty { color: var(--text-3); font-size: 13px; text-align: center; padding: 12px 0 4px; }
+  .vphotos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .vphotos img { width: 58px; height: 58px; object-fit: cover; border-radius: 8px; display: block; cursor: pointer; border: 1px solid var(--border); }
+  .vaudio { margin-top: 8px; }
+  .vaudio audio { width: 100%; height: 34px; }
+
+  /* 备份与存储进度条 */
+  .quota-bar { height: 8px; background: var(--unknown-soft); border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+  .quota-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width .2s; }
+  .quota-fill.warn { background: var(--amber); }
+  .quota-fill.full { background: var(--nontarget); }
+
+  /* 全屏图片查看器 */
   #viewer {
-    position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 40; display: none;
-    align-items: center; justify-content: center; padding: 12px;
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .94); z-index: 50; display: none;
+    flex-direction: column; align-items: center; justify-content: center; padding: 16px;
   }
   #viewer.show { display: flex; }
-  #viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+  #viewer img { max-width: 100%; max-height: 82dvh; object-fit: contain; border-radius: 8px; }
+  #viewer .vclose {
+    position: absolute; top: 14px; right: 14px; width: 38px; height: 38px; border-radius: 50%;
+    border: 0; background: rgba(255, 255, 255, .16); color: #fff; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Toast 轻提示 */
+  #toast {
+    position: fixed; left: 50%; top: 64px; transform: translate(-50%, -10px);
+    z-index: 60; background: rgba(15, 23, 42, .9); color: #fff;
+    padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 500;
+    opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+    box-shadow: var(--shadow-md); max-width: calc(100% - 32px); text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <button class="icon-btn hidden" id="back">‹</button>
-    <h1 id="title">单位</h1>
-    <button class="icon-btn" id="export" title="导出备份">⤓</button>
-    <label class="icon-btn" title="导入备份">⤒<input type="file" id="import" accept=".json,application/json" hidden></label>
+    <button class="icon-btn hidden" id="back" aria-label="返回"></button>
+    <div class="head-title">
+      <h1 id="title">座位拜访地图</h1>
+      <div class="head-sub" id="headSub"></div>
+    </div>
+    <button class="pill-btn" id="backupBtn" aria-label="数据备份"></button>
+    <input type="file" id="import" accept=".json,application/json" hidden>
   </header>
   <main id="main"></main>
 </div>
 <div id="overlay"><div id="sheet"></div></div>
-<div id="viewer"><img id="viewerImg" alt=""></div>
+<div id="viewer">
+  <button class="vclose" id="viewerClose" aria-label="关闭">✕</button>
+  <img id="viewerImg" alt="">
+</div>
+<div id="toast"></div>
 
 <script>
 const LS_KEY = 'seat-map.v1';
+const WORLD_W = 640, WORLD_H = 740, SEAT_R = 26;
 const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const today = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ICONS = {
+  back: '<svg class="ico" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
+  backup: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  search: '<svg class="ico sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  building: '<svg class="ico" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg>',
+  flask: '<svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6.5L5.2 18a2 2 0 0 0 1.7 3h10.2a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M8.5 14h7"/></svg>',
+  edit: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  trash: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  cursor: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 4l7 17 2.5-7.5L21 11z"/></svg>',
+  seat: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><line x1="19" y1="5" x2="19" y2="11"/><line x1="16" y1="8" x2="22" y2="8"/></svg>',
+  bench: '<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+  plus: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  minus: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  fit: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
+  magnet: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M6 15V6a2 2 0 0 1 2-2h1v8a3 3 0 0 0 6 0V4h1a2 2 0 0 1 2 2v9a6 6 0 0 1-12 0z"/></svg>',
+  camera: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  mic: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  rotate: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  phone: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+  copy: '<svg class="ico sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+};
+
+$('#back').innerHTML = ICONS.back;
+$('#backupBtn').innerHTML = ICONS.backup + '<span>备份</span>';
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
 
 function demo() {
-  const c1 = uid(), c2 = uid(), b1 = uid(), b2 = uid();
+  const c1 = uid(), c2 = uid(), c3 = uid();
   return {
     units: [{
-      id: uid(), name: '示例：某大学生命科学学院', note: '3楼、4楼实验室',
+      id: uid(), name: '示例：某大学生命科学学院', note: '3楼、4楼病理与分子实验室',
       labs: [{
         id: uid(), name: '302 分子实验室',
         items: [
-          { id: uid(), type: 'bench', x: 12, y: 34, w: 48, h: 12 },
-          { id: uid(), type: 'bench', x: 12, y: 68, w: 48, h: 12 },
-          { id: uid(), type: 'seat', x: 22, y: 30, clientId: c1 },
-          { id: uid(), type: 'seat', x: 36, y: 30, clientId: c2 },
-          { id: uid(), type: 'seat', x: 22, y: 50, clientId: null },
-          { id: uid(), type: 'seat', x: 70, y: 40, clientId: null }
+          { id: uid(), type: 'bench', label: '1号染色实验台', x: 10, y: 26, w: 50, h: 14 },
+          { id: uid(), type: 'bench', label: '2号通用实验台', x: 10, y: 62, w: 50, h: 14 },
+          { id: uid(), type: 'bench', label: '靠窗切片台', x: 72, y: 20, w: 16, h: 56 },
+          { id: uid(), type: 'seat', x: 20, y: 20, clientId: c1 },
+          { id: uid(), type: 'seat', x: 35, y: 20, clientId: c2 },
+          { id: uid(), type: 'seat', x: 50, y: 20, clientId: c3 },
+          { id: uid(), type: 'seat', x: 20, y: 46, clientId: null },
+          { id: uid(), type: 'seat', x: 66, y: 42, clientId: null }
         ],
         clients: {
-          [c1]: { id: c1, name: '张三', grade: '研二', group: '王老师组', target: 'target', phone: '13800000000', memo: '做病理切片，下游要跑免疫组化', visits: [{ date: '2026-12-20', note: '第一次拜访，有兴趣，让下周再找他' }] },
-          [c2]: { id: c2, name: '李四', grade: '研一', group: '王老师组', target: 'nontarget', phone: '', memo: '只做纯计算，不买试剂', visits: [{ date: '2026-12-18', note: '问过，不是目标群体' }] }
+          [c1]: { id: c1, name: '张三', grade: '研二', group: '王老师组', target: 'target', phone: '13800000000', memo: '做病理切片，下游要跑免疫组化', photos: [], visits: [{ date: '2026-12-20', note: '第一次拜访，有兴趣，让下周带试用装再找他', photos: [], audio: null }] },
+          [c2]: { id: c2, name: '李四', grade: '研一', group: '王老师组', target: 'nontarget', phone: '', memo: '只做生信计算，不采购染色试剂', photos: [], visits: [{ date: '2026-12-18', note: '确认非目标群体，后续不用再跑', photos: [], audio: null }] },
+          [c3]: { id: c3, name: '赵敏', grade: '博一', group: '陈老师组', target: 'unknown', phone: '', memo: '刚进组，下个月定实验方案', photos: [], visits: [] }
         }
       }]
     }]
@@ -234,186 +692,503 @@ function load() {
     if (raw) { const d = JSON.parse(raw); if (d && Array.isArray(d.units)) return d; }
   } catch (e) {}
   const d = demo();
-  localStorage.setItem(LS_KEY, JSON.stringify(d));
+  try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) {}
   return d;
 }
-function save() { localStorage.setItem(LS_KEY, JSON.stringify(db)); }
+function save() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(db));
+    return true;
+  } catch (e) {
+    toast('本地存储已满，请先导出备份或删掉部分照片/语音');
+    return false;
+  }
+}
 
-const state = { view: 'units', unitId: null, labId: null, tool: 'select', snap: true, zoom: { s: 1, x: 0, y: 0 } };
+const state = {
+  view: 'units', unitId: null, labId: null,
+  tool: 'select', snap: true, filter: 'all',
+  selectedBenchId: null, highlightSeatId: null,
+  query: '', zoom: { s: 1, x: 0, y: 0 }, needsFit: true
+};
 
 function curUnit() { return db.units.find(u => u.id === state.unitId); }
 function curLab() { return curUnit() && curUnit().labs.find(l => l.id === state.labId); }
 
-/* ---------- 渲染主视图 ---------- */
+function labStats(lab) {
+  let target = 0, nontarget = 0, unknown = 0, vacant = 0, benches = 0, latest = '';
+  lab.items.forEach(it => {
+    if (it.type === 'bench') { benches++; return; }
+    const c = it.clientId && lab.clients[it.clientId];
+    if (!c) { vacant++; return; }
+    if (c.target === 'target') target++;
+    else if (c.target === 'nontarget') nontarget++;
+    else unknown++;
+    (c.visits || []).forEach(v => { if (v.date && v.date > latest) latest = v.date; });
+  });
+  return { target, nontarget, unknown, vacant, seats: target + nontarget + unknown + vacant, benches, latest };
+}
+
+function unitStats(unit) {
+  const s = { target: 0, nontarget: 0, unknown: 0, vacant: 0, seats: 0, latest: '' };
+  unit.labs.forEach(l => {
+    const ls = labStats(l);
+    s.target += ls.target; s.nontarget += ls.nontarget; s.unknown += ls.unknown;
+    s.vacant += ls.vacant; s.seats += ls.seats;
+    if (ls.latest > s.latest) s.latest = ls.latest;
+  });
+  return s;
+}
+
+/* ---------- 主视图路由 ---------- */
 function render() {
   const u = curUnit(), l = curLab();
   if (state.view === 'labs' && !u) state.view = 'units';
   if (state.view === 'map' && !l) state.view = 'labs';
-  if (state.view === 'map') return renderMap();
-  $('#back').classList.toggle('hidden', state.view === 'units');
   const main = $('#main');
-  if (state.view === 'units') {
-    $('#title').textContent = '单位';
-    main.innerHTML = `
-      <div class="card-list">
-        ${db.units.map(x => `
-          <div class="card" data-id="${x.id}">
-            <div class="grow">
-              <div class="name">${esc(x.name)}</div>
-              <div class="sub">${x.labs.length} 个实验室${x.note ? ' · ' + esc(x.note) : ''}</div>
-            </div>
-            <button class="del" data-del="${x.id}" title="删除">✕</button>
-          </div>`).join('') || '<div class="empty">还没有单位，下方添加一个</div>'}
-      </div>
-      <div class="add-row">
-        <input id="newUnit" placeholder="单位名称，如：XX大学 生科院">
-        <button id="addUnit">添加单位</button>
-      </div>
-      <div class="hint">数据存在本机浏览器。换手机前点右上角 ⤓ 导出，在新设备点 ⤒ 导入。</div>`;
-    main.querySelectorAll('.card').forEach(el => el.onclick = e => {
-      if (e.target.closest('[data-del]')) return;
-      state.unitId = el.dataset.id; state.view = 'labs'; render();
-    });
-    main.querySelectorAll('[data-del]').forEach(el => el.onclick = e => {
-      e.stopPropagation();
-      const unit = db.units.find(x => x.id === el.dataset.del);
-      if (confirm('删除单位「' + unit.name + '」及其所有实验室？')) {
-        db.units = db.units.filter(x => x.id !== unit.id); save(); render();
-      }
-    });
-    $('#addUnit').onclick = () => {
-      const v = $('#newUnit').value.trim(); if (!v) return;
-      db.units.push({ id: uid(), name: v, note: '', labs: [] }); save(); render();
-    };
-    $('#newUnit').onkeydown = e => { if (e.key === 'Enter') $('#addUnit').click(); };
+  main.classList.toggle('map-mode', state.view === 'map');
+  if (state.view === 'map') return renderMap();
+
+  $('#back').classList.toggle('hidden', state.view === 'units');
+  if (state.view === 'units') renderUnits();
+  else if (state.view === 'labs') renderLabs();
+}
+
+function renderUnits() {
+  $('#title').textContent = '座位拜访地图';
+  $('#headSub').textContent = '';
+  const main = $('#main');
+  const q = state.query.trim().toLowerCase();
+
+  let totalLabs = 0, totalTargets = 0, totalClients = 0;
+  db.units.forEach(u => {
+    totalLabs += u.labs.length;
+    const s = unitStats(u);
+    totalTargets += s.target;
+    totalClients += s.target + s.nontarget + s.unknown;
+  });
+
+  // 检索单位与客户
+  const matchedUnits = db.units.filter(u =>
+    !q || u.name.toLowerCase().includes(q) || (u.note || '').toLowerCase().includes(q) ||
+    u.labs.some(l => l.name.toLowerCase().includes(q))
+  );
+  const matchedClients = [];
+  if (q) {
+    db.units.forEach(u => u.labs.forEach(l => {
+      l.items.forEach(it => {
+        if (it.type !== 'seat' || !it.clientId) return;
+        const c = l.clients[it.clientId]; if (!c) return;
+        const hay = [c.name, c.group, c.grade, c.memo, c.phone].join(' ').toLowerCase();
+        if (hay.includes(q)) matchedClients.push({ unit: u, lab: l, seat: it, client: c });
+      });
+    }));
   }
 
-  if (state.view === 'labs') {
-    $('#title').textContent = u.name;
-    main.innerHTML = `
+  main.innerHTML = `
+    <div class="search-wrap">
+      ${ICONS.search}
+      <input id="qInput" value="${esc(state.query)}" placeholder="搜索单位、实验室、客户姓名或课题组">
+      <button class="search-clear ${q ? 'show' : ''}" id="qClear" aria-label="清空">✕</button>
+    </div>
+    ${!q ? `
+      <div class="summary-strip">
+        <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalLabs} 实验室</div></div>
+        <div class="stat-box"><div class="num green">${totalTargets}</div><div class="lbl">目标客户</div></div>
+        <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
+      </div>` : ''}
+    ${q && matchedClients.length ? `
+      <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
       <div class="card-list">
-        ${u.labs.map(x => {
-          const seats = x.items.filter(i => i.type === 'seat');
-          const done = seats.filter(i => i.clientId && x.clients[i.clientId]).length;
-          return `
-          <div class="card" data-id="${x.id}">
+        ${matchedClients.map(h => `
+          <div class="card hit-client" data-u="${h.unit.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
+            <div class="hit-avatar ${h.client.target}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
             <div class="grow">
-              <div class="name">${esc(x.name)}</div>
-              <div class="sub">${x.items.filter(i => i.type === 'bench').length} 张实验台 · 已登记 ${done}/${seats.length} 个座位</div>
+              <div class="name">${esc(h.client.name || '未命名')}${h.client.group ? ' · ' + esc(h.client.group) : ''}</div>
+              <div class="sub">${esc(h.unit.name)} / ${esc(h.lab.name)}</div>
             </div>
-            <button class="del" data-del="${x.id}" title="删除">✕</button>
-          </div>`; }).join('') || '<div class="empty">还没有实验室，下方添加一个</div>'}
+          </div>`).join('')}
+      </div>` : ''}
+    <div class="sec-bar">
+      <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位'}</span>
+    </div>
+    <div class="card-list">
+      ${matchedUnits.map(x => {
+        const s = unitStats(x);
+        return `
+        <div class="card unit-card" data-id="${x.id}">
+          <div class="card-ico">${ICONS.building}</div>
+          <div class="grow">
+            <div class="name">${esc(x.name)}</div>
+            <div class="sub">${x.labs.length} 个实验室${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
+            <div class="badges">
+              <span class="badge target"><i></i>目标 ${s.target}</span>
+              <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
+              ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="card-act" data-edit="${x.id}" title="编辑">${ICONS.edit}</button>
+            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+          </div>
+        </div>`;
+      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位，下方新建一个开始记录'}</div>`}
+    </div>
+    ${!q ? `
+      <div class="add-box">
+        <div class="add-row">
+          <input id="newUnit" placeholder="新增单位，如：XX大学 生命科学学院">
+          <button class="btn" id="addUnit">${ICONS.plus}添加</button>
+        </div>
+        <input class="add-note" id="newUnitNote" placeholder="备注（选填），如：3楼病理科、门口需登记">
       </div>
-      <div class="add-row">
-        <input id="newLab" placeholder="实验室名称，如：302 分子实验室">
-        <button id="addLab">添加实验室</button>
-      </div>`;
-    main.querySelectorAll('.card').forEach(el => el.onclick = e => {
-      if (e.target.closest('[data-del]')) return;
-      state.labId = el.dataset.id; state.tool = 'select'; state.view = 'map'; render();
-    });
-    main.querySelectorAll('[data-del]').forEach(el => el.onclick = e => {
-      e.stopPropagation();
-      const lab = u.labs.find(x => x.id === el.dataset.del);
-      if (confirm('删除实验室「' + lab.name + '」及其座位图？')) {
-        u.labs = u.labs.filter(x => x.id !== lab.id); save(); render();
-      }
-    });
-    $('#addLab').onclick = () => {
-      const v = $('#newLab').value.trim(); if (!v) return;
-      u.labs.push({ id: uid(), name: v, items: [], clients: {} }); save(); render();
+      <div class="hint">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
+
+  const qInput = $('#qInput');
+  qInput.oninput = e => {
+    const pos = e.target.selectionStart;
+    state.query = e.target.value;
+    renderUnits();
+    const ni = $('#qInput'); ni.focus(); ni.setSelectionRange(pos, pos);
+  };
+  $('#qClear').onclick = () => { state.query = ''; renderUnits(); $('#qInput').focus(); };
+
+  main.querySelectorAll('.hit-client').forEach(el => el.onclick = () => {
+    state.unitId = el.dataset.u;
+    state.labId = el.dataset.l;
+    state.highlightSeatId = el.dataset.s;
+    state.tool = 'select'; state.filter = 'all'; state.selectedBenchId = null; state.needsFit = true;
+    state.view = 'map';
+    render();
+  });
+  main.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
+    if (e.target.closest('.card-actions')) return;
+    state.unitId = el.dataset.id; state.view = 'labs'; render();
+  });
+  main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    openUnitEditor(el.dataset.edit);
+  });
+  main.querySelectorAll('[data-del]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const unit = db.units.find(x => x.id === el.dataset.del);
+    if (confirm('删除单位「' + unit.name + '」及其全部实验室？')) {
+      db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
+    }
+  });
+  if ($('#addUnit')) {
+    const doAdd = () => {
+      const v = $('#newUnit').value.trim(); if (!v) { $('#newUnit').focus(); return; }
+      const note = $('#newUnitNote').value.trim();
+      db.units.push({ id: uid(), name: v, note, labs: [] }); save(); render(); toast('已添加单位');
     };
-    $('#newLab').onkeydown = e => { if (e.key === 'Enter') $('#addLab').click(); };
+    $('#addUnit').onclick = doAdd;
+    $('#newUnit').onkeydown = e => { if (e.key === 'Enter') doAdd(); };
+    $('#newUnitNote').onkeydown = e => { if (e.key === 'Enter') doAdd(); };
   }
 }
 
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function renderLabs() {
+  const u = curUnit();
+  $('#title').textContent = u.name;
+  $('#headSub').textContent = u.note || (u.labs.length + ' 个实验室');
+  const main = $('#main');
 
-/* ---------- 座位图 ---------- */
+  main.innerHTML = `
+    <div class="sec-bar">
+      <span>实验室 / 自习室（${u.labs.length}）</span>
+      <button class="text-action" id="editUnitInline">${ICONS.edit}编辑单位</button>
+    </div>
+    <div class="card-list">
+      ${u.labs.map(x => {
+        const s = labStats(x);
+        return `
+        <div class="card lab-card" data-id="${x.id}">
+          <div class="card-ico lab">${ICONS.flask}</div>
+          <div class="grow">
+            <div class="name">${esc(x.name)}</div>
+            <div class="sub">${s.benches} 张实验台 · ${s.seats} 个座位${s.latest ? ' · 近访 ' + s.latest : ''}</div>
+            <div class="badges">
+              <span class="badge target"><i></i>目标 ${s.target}</span>
+              <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
+              ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
+              ${s.vacant ? `<span class="badge muted">空位 ${s.vacant}</span>` : ''}
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="card-act" data-rename="${x.id}" title="重命名">${ICONS.edit}</button>
+            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty">还没有实验室，下方添加一个后即可画座位图</div>'}
+    </div>
+    <div class="add-box">
+      <div class="add-row">
+        <input id="newLab" placeholder="实验室 / 自习室名称，如：302 分子实验室">
+        <button class="btn" id="addLab">${ICONS.plus}添加</button>
+      </div>
+    </div>`;
+
+  $('#editUnitInline').onclick = () => openUnitEditor(u.id);
+  main.querySelectorAll('.lab-card').forEach(el => el.onclick = e => {
+    if (e.target.closest('.card-actions')) return;
+    state.labId = el.dataset.id; state.tool = 'select'; state.filter = 'all';
+    state.selectedBenchId = null; state.highlightSeatId = null; state.needsFit = true;
+    state.view = 'map'; render();
+  });
+  main.querySelectorAll('[data-rename]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const lab = u.labs.find(x => x.id === el.dataset.rename);
+    const nv = prompt('修改实验室名称', lab.name);
+    if (nv && nv.trim()) { lab.name = nv.trim(); save(); render(); toast('已更新名称'); }
+  });
+  main.querySelectorAll('[data-del]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const lab = u.labs.find(x => x.id === el.dataset.del);
+    if (confirm('删除「' + lab.name + '」及其座位图？')) {
+      u.labs = u.labs.filter(x => x.id !== lab.id); save(); render(); toast('已删除实验室');
+    }
+  });
+  const doAddLab = () => {
+    const v = $('#newLab').value.trim(); if (!v) { $('#newLab').focus(); return; }
+    const lab = { id: uid(), name: v, items: [], clients: {} };
+    u.labs.push(lab); save();
+    state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
+    state.selectedBenchId = null; state.needsFit = true; state.view = 'map';
+    render(); toast('已进入新实验室，可开始摆放');
+  };
+  $('#addLab').onclick = doAddLab;
+  $('#newLab').onkeydown = e => { if (e.key === 'Enter') doAddLab(); };
+}
+
+function openUnitEditor(unitId) {
+  const unit = db.units.find(x => x.id === unitId); if (!unit) return;
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>编辑单位</h2>
+      <button class="sheet-done" id="saveUnitBtn">保存</button>
+    </div>
+    <div class="sheet-card">
+      <div class="field"><label>单位名称</label><input id="uName" value="${esc(unit.name)}"></div>
+      <div class="field"><label>单位备注</label><input id="uNote" value="${esc(unit.note || '')}" placeholder="如：3楼病理科、西门进"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  $('#saveUnitBtn').onclick = () => {
+    const n = $('#uName').value.trim(); if (!n) { $('#uName').focus(); return; }
+    unit.name = n; unit.note = $('#uNote').value.trim();
+    save(); closeSimpleSheet(); render(); toast('已保存单位信息');
+  };
+  setTimeout(() => $('#uName').focus(), 80);
+}
+
+/* ---------- 座位图工作区 ---------- */
 function renderMap() {
-  const lab = curLab();
+  const lab = curLab(), u = curUnit();
+  const s = labStats(lab);
   $('#back').classList.remove('hidden');
   $('#title').textContent = lab.name;
+  $('#headSub').textContent = `${u.name} · 目标 ${s.target} · 非目标 ${s.nontarget} · 座位 ${s.seats}`;
+
   const main = $('#main');
+  const tips = {
+    select: '点座位编辑客户 · 按住拖动摆放 · 空白处拖动画布',
+    seat: '点空白处放置座位，随后填写客户信息',
+    bench: '轻点生成实验台，或按住拖出自定义尺寸',
+    delete: '删除模式：轻点任意座位或实验台即可移除'
+  };
+
   main.innerHTML = `
-    <div class="toolbar">
-      <button data-tool="select" class="${state.tool === 'select' ? 'on' : ''}">选择/移动</button>
-      <button data-tool="seat" class="${state.tool === 'seat' ? 'on' : ''}">＋座位</button>
-      <button data-tool="bench" class="${state.tool === 'bench' ? 'on' : ''}">＋实验台</button>
-      <button data-tool="delete" class="${state.tool === 'delete' ? 'on' : ''}">删除</button>
-    </div>
-    <div id="canvas"><div id="world"></div></div>
-    <div class="zoomrow">
-      <button id="zoomOut">－</button>
-      <span class="pctLabel" id="zoomPct">100%</span>
-      <button id="zoomIn">＋</button>
-      <button id="zoomReset">复位</button>
-      <span class="hint" style="margin:0">双指缩放 · 空白处拖动平移</span>
-    </div>
-    <div class="legend">
-      <span><i style="background:#2e9e5b"></i>目标</span>
-      <span><i style="background:#d9534f"></i>非目标</span>
-      <span><i style="background:#8a919c"></i>待定</span>
-      <span><i style="background:#fff;border:2px dashed #9aa3b0"></i>空位</span>
-      <span><i class="bench-ico" style="background:#dbe8ff;border:1px solid #5b8def"></i>实验台</span>
-      <button class="snap-btn ${state.snap ? 'on' : ''}" id="snapToggle">吸附${state.snap ? '开' : '关'}</button>
-    </div>
-    <div class="hint" id="tip"></div>`;
-  main.querySelectorAll('.toolbar button').forEach(b => b.onclick = () => {
-    state.tool = b.dataset.tool; renderMap();
+    <div id="canvas" class="${state.tool === 'delete' ? 'delete-mode' : ''}">
+      <div id="world"></div>
+      <div class="map-filter-bar">
+        <button class="filter-chip ${state.filter === 'all' ? 'on' : ''}" data-f="all">全部 ${s.seats}</button>
+        <button class="filter-chip ${state.filter === 'target' ? 'on' : ''}" data-f="target"><i class="dot" style="background:var(--target)"></i>目标 ${s.target}</button>
+        <button class="filter-chip ${state.filter === 'nontarget' ? 'on' : ''}" data-f="nontarget"><i class="dot" style="background:var(--nontarget)"></i>非目标 ${s.nontarget}</button>
+        <button class="filter-chip ${state.filter === 'unknown' ? 'on' : ''}" data-f="unknown"><i class="dot" style="background:var(--unknown)"></i>待定 ${s.unknown}</button>
+        <button class="filter-chip ${state.filter === 'vacant' ? 'on' : ''}" data-f="vacant"><i class="dot vacant"></i>空位 ${s.vacant}</button>
+      </div>
+      ${state.tool !== 'select' ? `<div class="mode-banner ${state.tool === 'delete' ? 'danger' : ''}" id="modeBanner">${tips[state.tool]}</div>` : ''}
+      <div class="map-controls">
+        <span class="zoom-pill" id="zoomPct">100%</span>
+        <div class="ctrl-group">
+          <button class="ctrl-btn" id="zoomIn" title="放大">${ICONS.plus}</button>
+          <button class="ctrl-btn" id="zoomOut" title="缩小">${ICONS.minus}</button>
+          <button class="ctrl-btn" id="zoomFit" title="适应画面">${ICONS.fit}</button>
+        </div>
+        <div class="ctrl-group">
+          <button class="ctrl-btn ${state.snap ? 'on' : ''}" id="snapToggle" title="对齐吸附">${ICONS.magnet}</button>
+        </div>
+      </div>
+      <div id="benchBarHost"></div>
+      <div class="bottom-dock">
+        <button class="dock-btn ${state.tool === 'select' ? 'on' : ''}" data-tool="select">${ICONS.cursor}<span>选择</span></button>
+        <button class="dock-btn ${state.tool === 'seat' ? 'on' : ''}" data-tool="seat">${ICONS.seat}<span>＋座位</span></button>
+        <button class="dock-btn ${state.tool === 'bench' ? 'on' : ''}" data-tool="bench">${ICONS.bench}<span>＋实验台</span></button>
+        <button class="dock-btn ${state.tool === 'delete' ? 'on' : ''}" data-tool="delete">${ICONS.trash}<span>删除</span></button>
+      </div>
+    </div>`;
+
+  const canvas = $('#canvas');
+  const world = $('#world');
+  const pan = state.zoom;
+  let guideV = null, guideH = null, readoutEl = null;
+  let drag = null, benchDraw = null, resizing = null, panning = null, pinch = null;
+  const pointers = new Map();
+
+  function updateHeaderStats() {
+    const st = labStats(curLab());
+    $('#headSub').textContent = `${curUnit().name} · 目标 ${st.target} · 非目标 ${st.nontarget} · 座位 ${st.seats}`;
+    const map = { all: '全部 ' + st.seats, target: st.target, nontarget: st.nontarget, unknown: st.unknown, vacant: st.vacant };
+    canvas.querySelectorAll('.filter-chip').forEach(ch => {
+      const f = ch.dataset.f;
+      if (f === 'all') ch.textContent = map.all;
+      else {
+        const labels = { target: '目标', nontarget: '非目标', unknown: '待定', vacant: '空位' };
+        ch.lastChild.textContent = labels[f] + ' ' + map[f];
+      }
+    });
+  }
+
+  function applyZoom() {
+    world.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${pan.s})`;
+    $('#zoomPct').textContent = Math.round(pan.s * 100) + '%';
+  }
+
+  function fitToView() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const padX = 14, padTop = 52, padBottom = 86;
+    const availW = Math.max(120, r.width - padX * 2);
+    const availH = Math.max(120, r.height - padTop - padBottom);
+    const s = clamp(Math.min(availW / WORLD_W, availH / WORLD_H), 0.35, 1.35);
+    pan.s = s;
+    pan.x = (r.width - WORLD_W * s) / 2;
+    pan.y = padTop + (availH - WORLD_H * s) / 2;
+    applyZoom();
+  }
+
+  function draw() {
+    const lab = curLab();
+    world.innerHTML = `<div class="room-tag">${esc(lab.name)} · 平面图</div>`;
+    guideV = guideH = null;
+    // 先画实验台再画座位，保证座位永远在顶层可点
+    const benches = lab.items.filter(i => i.type === 'bench');
+    const seats = lab.items.filter(i => i.type === 'seat');
+    benches.forEach(it => {
+      const el = document.createElement('div');
+      el.className = 'item bench' + (state.selectedBenchId === it.id && state.tool === 'select' ? ' selected' : '');
+      el.dataset.id = it.id;
+      el.style.left = it.x + '%';
+      el.style.top = it.y + '%';
+      el.style.width = it.w + '%';
+      el.style.height = it.h + '%';
+      el.textContent = it.label || '实验台';
+      if (state.selectedBenchId === it.id && state.tool === 'select') {
+        const h = document.createElement('div');
+        h.className = 'resize-handle';
+        h.dataset.resize = it.id;
+        el.appendChild(h);
+      }
+      world.appendChild(el);
+    });
+    seats.forEach(it => {
+      const el = document.createElement('div');
+      const c = it.clientId && lab.clients[it.clientId];
+      const status = c ? c.target : 'vacant';
+      const dim = state.filter !== 'all' && state.filter !== status;
+      el.className = 'item seat ' + status + (dim ? ' dimmed' : '') + (state.highlightSeatId === it.id ? ' pulse' : '');
+      el.dataset.id = it.id;
+      el.style.left = it.x + '%';
+      el.style.top = it.y + '%';
+      const label = c ? (c.name ? (c.name.length <= 3 ? c.name : c.name.slice(-2)) : '?') : '+';
+      el.textContent = label;
+      if (label.length >= 3) el.style.fontSize = '13px';
+      if (c && c.visits && c.visits.length) {
+        const b = document.createElement('span'); b.className = 'cnt'; b.textContent = c.visits.length; el.appendChild(b);
+      }
+      const hasMedia = c && ((c.photos && c.photos.length) || (c.visits && c.visits.some(v => (v.photos && v.photos.length) || v.audio)));
+      if (hasMedia) {
+        const md = document.createElement('span'); md.className = 'media-dot'; md.title = '含照片或语音'; el.appendChild(md);
+      }
+      world.appendChild(el);
+    });
+    renderBenchBar();
+  }
+
+  function renderBenchBar() {
+    const host = $('#benchBarHost'); if (!host) return;
+    const it = state.selectedBenchId && state.tool === 'select' && curLab().items.find(i => i.id === state.selectedBenchId && i.type === 'bench');
+    if (!it) { host.innerHTML = ''; return; }
+    host.innerHTML = `
+      <div class="bench-bar">
+        <button id="bRename">${ICONS.edit}改名</button>
+        <span class="sep"></span>
+        <button id="bRotate">${ICONS.rotate}旋转</button>
+        <span class="sep"></span>
+        <button class="del" id="bDelete">${ICONS.trash}删除</button>
+      </div>`;
+    $('#bRename').onclick = () => {
+      const nv = prompt('实验台名称', it.label || '实验台');
+      if (nv !== null) { it.label = nv.trim() || '实验台'; save(); draw(); }
+    };
+    $('#bRotate').onclick = () => {
+      // 绕中心旋转90度（考虑画布宽高比 4:3）
+      const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      const pw = it.w / 100 * WORLD_W, ph = it.h / 100 * WORLD_H;
+      const nw = clamp(ph / WORLD_W * 100, 6, 95);
+      const nh = clamp(pw / WORLD_H * 100, 6, 95);
+      it.w = nw; it.h = nh;
+      it.x = clamp(cx - nw / 2, 0, 100 - nw);
+      it.y = clamp(cy - nh / 2, 0, 100 - nh);
+      save(); draw();
+    };
+    $('#bDelete').onclick = () => {
+      removeItem(curLab(), it.id);
+      state.selectedBenchId = null;
+      draw(); updateHeaderStats(); toast('已删除实验台');
+    };
+  }
+
+  draw();
+  if (state.needsFit) { fitToView(); state.needsFit = false; } else applyZoom();
+  if (state.highlightSeatId) {
+    const hs = curLab().items.find(i => i.id === state.highlightSeatId);
+    if (hs) {
+      const r = canvas.getBoundingClientRect();
+      pan.s = Math.max(pan.s, 1);
+      pan.x = r.width / 2 - (hs.x / 100 * WORLD_W) * pan.s;
+      pan.y = r.height / 2 - (hs.y / 100 * WORLD_H) * pan.s;
+      applyZoom();
+    }
+    setTimeout(() => { state.highlightSeatId = null; }, 3000);
+  }
+
+  // 工具与筛选交互
+  canvas.querySelectorAll('.dock-btn').forEach(b => b.onclick = () => {
+    state.tool = b.dataset.tool;
+    if (state.tool !== 'select') state.selectedBenchId = null;
+    renderMap();
+  });
+  canvas.querySelectorAll('.filter-chip').forEach(ch => ch.onclick = () => {
+    const f = ch.dataset.f;
+    state.filter = (state.filter === f && f !== 'all') ? 'all' : f;
+    canvas.querySelectorAll('.filter-chip').forEach(x => x.classList.toggle('on', x.dataset.f === state.filter));
+    draw();
   });
   $('#snapToggle').onclick = e => {
     state.snap = !state.snap;
     e.currentTarget.classList.toggle('on', state.snap);
-    e.currentTarget.textContent = '吸附' + (state.snap ? '开' : '关');
+    toast(state.snap ? '已开启吸附对齐' : '已关闭吸附对齐');
   };
-  const tips = {
-    select: '点座位看/编辑客户，按住可拖动摆放。实验台也可拖动。',
-    seat: '点空白处添加一个座位，随后弹出客户卡片。',
-    bench: '在空白处按住拖动画出实验台（长矩形）。',
-    delete: '点一下座位或实验台即可删除。'
-  };
-  $('#tip').textContent = tips[state.tool];
 
-  const canvas = $('#canvas');
-  const world = $('#world');
-  let guideV = null, guideH = null;
-  function draw() {
-    const lab = curLab();
-    world.innerHTML = '';
-    guideV = guideH = null;
-    lab.items.forEach(it => {
-      const el = document.createElement('div');
-      el.className = 'item ' + it.type;
-      el.dataset.id = it.id;
-      el.style.left = it.x + '%';
-      el.style.top = it.y + '%';
-      if (it.type === 'bench') {
-        el.style.width = it.w + '%';
-        el.style.height = it.h + '%';
-        el.textContent = '实验台';
-      } else {
-        const c = it.clientId && lab.clients[it.clientId];
-        el.classList.add(c ? c.target : 'vacant');
-        el.textContent = c ? (c.name ? c.name.slice(-2) : '?') : '+';
-        if (c && c.visits && c.visits.length) {
-          const b = document.createElement('span'); b.className = 'cnt'; b.textContent = c.visits.length; el.appendChild(b);
-        }
-      }
-      world.appendChild(el);
-    });
-  }
-  draw();
-
-  // 视口：缩放 + 平移
   function zoomAt(s, cx, cy) {
-    const ns = clamp(s, 0.5, 3);
+    const ns = clamp(s, 0.35, 3);
     const r = canvas.getBoundingClientRect();
     const px = cx - r.left, py = cy - r.top;
     const wx = (px - pan.x) / pan.s, wy = (py - pan.y) / pan.s;
-    pan.s = ns;
-    pan.x = px - wx * ns;
-    pan.y = py - wy * ns;
+    pan.s = ns; pan.x = px - wx * ns; pan.y = py - wy * ns;
     applyZoom();
   }
   const centerZoom = f => {
@@ -422,100 +1197,46 @@ function renderMap() {
   };
   $('#zoomIn').onclick = () => centerZoom(1.25);
   $('#zoomOut').onclick = () => centerZoom(1 / 1.25);
-  $('#zoomReset').onclick = () => { pan.s = 1; pan.x = 0; pan.y = 0; applyZoom(); };
+  $('#zoomFit').onclick = () => fitToView();
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     zoomAt(pan.s * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
   }, { passive: false });
 
-  canvas.addEventListener('pointerdown', e => {
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2 && !benchDraw) {
-      // 双指缩放
-      const [a, b] = [...pointers.values()];
-      pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), s0: pan.s, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, x0: pan.x, y0: pan.y };
-      drag = null; panning = null;
-      return;
-    }
-    if (!e.target.closest('.item') && (state.tool === 'select' || state.tool === 'delete')) {
-      canvas.setPointerCapture(e.pointerId);
-      panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
-    }
-  }, true);
-  canvas.addEventListener('pointermove', e => {
-    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const ns = clamp(pinch.s0 * d / pinch.d0, 0.5, 3);
-      const r = canvas.getBoundingClientRect();
-      const px = pinch.cx - r.left, py = pinch.cy - r.top;
-      const wx = (px - pinch.x0) / pinch.s0, wy = (py - pinch.y0) / pinch.s0;
-      pan.s = ns;
-      pan.x = px - wx * ns; pan.y = py - wy * ns;
-      applyZoom();
-      e.stopPropagation();
-      return;
-    }
-    if (panning) {
-      const dx = e.clientX - panning.sx, dy = e.clientY - panning.sy;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) panning.moved = true;
-      if (panning.moved) { pan.x = panning.x0 + dx; pan.y = panning.y0 + dy; applyZoom(); }
-      return;
-    }
-  }, true);
-  const endPointer = e => {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
-    if (panning && panning.id === e.pointerId) panning = null;
-  };
-  canvas.addEventListener('pointerup', endPointer, true);
-  canvas.addEventListener('pointercancel', e => { endPointer(e); drag = null; benchDraw = null; showGuides(null, null); showReadout(null); draw(); }, true);
-
+  // 坐标换算与吸附
   const pct = e => {
     const r = world.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100, px: e.clientX - r.left, py: e.clientY - r.top, w: r.width, h: r.height };
+    return {
+      x: (e.clientX - r.left) / r.width * 100,
+      y: (e.clientY - r.top) / r.height * 100,
+      w: r.width, h: r.height
+    };
   };
-
-  let drag = null, benchDraw = null, panning = null, pinch = null;
-  const pointers = new Map();
-  const pan = state.zoom;
-  function applyZoom() {
-    world.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${pan.s})`;
-    $('#zoomPct').textContent = Math.round(pan.s * 100) + '%';
+  function bboxOf(it) {
+    if (it.type === 'bench') return { x: it.x / 100 * WORLD_W, y: it.y / 100 * WORLD_H, w: it.w / 100 * WORLD_W, h: it.h / 100 * WORLD_H };
+    return { x: it.x / 100 * WORLD_W - SEAT_R, y: it.y / 100 * WORLD_H - SEAT_R, w: SEAT_R * 2, h: SEAT_R * 2 };
   }
-  applyZoom();
-  const SEAT_R = 19;
-  const worldSize = () => { const r = world.getBoundingClientRect(); return { W: r.width / pan.s, H: r.height / pan.s }; };
-
-  function bboxOf(it, W, H) {
-    if (it.type === 'bench') return { x: it.x / 100 * W, y: it.y / 100 * H, w: it.w / 100 * W, h: it.h / 100 * H };
-    return { x: it.x / 100 * W - SEAT_R, y: it.y / 100 * H - SEAT_R, w: SEAT_R * 2, h: SEAT_R * 2 };
-  }
-  // 在像素空间找最近的边/中线对齐，返回吸附后的百分比坐标和辅助线位置
   function itemLabel(o) {
-    if (o.type === 'bench') return '实验台';
-    const lab = curLab();
-    const c = o.clientId && lab.clients[o.clientId];
+    if (o.type === 'bench') return o.label || '实验台';
+    const c = o.clientId && curLab().clients[o.clientId];
     return c && c.name ? c.name : '空座位';
   }
   function snapLines(excludeId) {
-    const { W, H } = worldSize();
     const lab = curLab();
-    const v = [{ v: 0, label: '画布·左' }, { v: W / 2, label: '画布·中' }, { v: W, label: '画布·右' }];
-    const h = [{ v: 0, label: '画布·上' }, { v: H / 2, label: '画布·中' }, { v: H, label: '画布·下' }];
+    const v = [{ v: 0, label: '画布·左' }, { v: WORLD_W / 2, label: '画布·中' }, { v: WORLD_W, label: '画布·右' }];
+    const h = [{ v: 0, label: '画布·上' }, { v: WORLD_H / 2, label: '画布·中' }, { v: WORLD_H, label: '画布·下' }];
     lab.items.forEach(o => {
       if (o.id === excludeId) return;
-      const ob = bboxOf(o, W, H), n = itemLabel(o);
+      const ob = bboxOf(o), n = itemLabel(o);
       v.push({ v: ob.x, label: n + '·左' }, { v: ob.x + ob.w / 2, label: n + '·中' }, { v: ob.x + ob.w, label: n + '·右' });
       h.push({ v: ob.y, label: n + '·上' }, { v: ob.y + ob.h / 2, label: n + '·中' }, { v: ob.y + ob.h, label: n + '·下' });
     });
-    return { W, H, v, h };
+    return { v, h };
   }
   function snapTo(it, nx, ny) {
-    const { W, H, v: vlines, h: hlines } = snapLines(it.id);
+    const { v: vlines, h: hlines } = snapLines(it.id);
     const TOL = 10 / pan.s;
-    const b = bboxOf(Object.assign({}, it, { x: nx, y: ny }), W, H);
+    const b = bboxOf(Object.assign({}, it, { x: nx, y: ny }));
     let bestV = TOL, gx = null, lx = null;
     [b.x, b.x + b.w / 2, b.x + b.w].forEach(a => vlines.forEach(L => {
       const d = L.v - a; if (Math.abs(d) < Math.abs(bestV)) { bestV = d; gx = L.v; lx = L.label; }
@@ -524,13 +1245,19 @@ function renderMap() {
     [b.y, b.y + b.h / 2, b.y + b.h].forEach(a => hlines.forEach(L => {
       const d = L.v - a; if (Math.abs(d) < Math.abs(bestH)) { bestH = d; gy = L.v; ly = L.label; }
     }));
-    return { x: nx + (gx == null ? 0 : bestV / W * 100), y: ny + (gy == null ? 0 : bestH / H * 100), gx, gy, lx, ly, dv: gx == null ? null : bestV / pan.s, dh: gy == null ? null : bestH / pan.s, W, H };
+    return {
+      x: nx + (gx == null ? 0 : bestV / WORLD_W * 100),
+      y: ny + (gy == null ? 0 : bestH / WORLD_H * 100),
+      gx, gy, lx, ly,
+      dv: gx == null ? null : bestV,
+      dh: gy == null ? null : bestH
+    };
   }
-  let lastBuzz = 0, readoutEl = null;
+  let lastBuzz = 0;
   function buzzSnap(s) {
     const hit = s.gx != null || s.gy != null;
     const key = (s.gx == null ? 'x' : 'v' + s.gx.toFixed(1)) + '|' + (s.gy == null ? 'y' : 'h' + s.gy.toFixed(1));
-    if (!hit) { lastBuzz = 0; return; }
+    if (!hit) { lastBuzz = 0; buzzSnap.key = ''; return; }
     if (key === buzzSnap.key) return;
     const now = Date.now();
     if (now - lastBuzz < 80) return;
@@ -539,8 +1266,8 @@ function renderMap() {
   }
   function showReadout(s) {
     const parts = [];
-    if (s && s.gx != null && s.dv != null) parts.push('横 对齐<b>' + esc(s.lx || '') + '</b> ' + Math.abs(Math.round(s.dv * pan.s)) + 'px');
-    if (s && s.gy != null && s.dh != null) parts.push('纵 对齐<b>' + esc(s.ly || '') + '</b> ' + Math.abs(Math.round(s.dh * pan.s)) + 'px');
+    if (s && s.gx != null && s.dv != null) parts.push('横 对齐 <b>' + esc(s.lx || '') + '</b> ' + Math.abs(Math.round(s.dv * pan.s)) + 'px');
+    if (s && s.gy != null && s.dh != null) parts.push('纵 对齐 <b>' + esc(s.ly || '') + '</b> ' + Math.abs(Math.round(s.dh * pan.s)) + 'px');
     if (!parts.length) { if (readoutEl) { readoutEl.remove(); readoutEl = null; } return; }
     if (!readoutEl) { readoutEl = document.createElement('div'); readoutEl.className = 'snap-readout'; canvas.appendChild(readoutEl); }
     readoutEl.innerHTML = '已吸附 · ' + parts.join(' · ');
@@ -556,57 +1283,145 @@ function renderMap() {
     } else if (guideH) { guideH.remove(); guideH = null; }
   }
 
+  // 忽略点击在悬浮控件上的事件
+  const isUiOverlay = t => !!t.closest('.bottom-dock, .map-controls, .map-filter-bar, .bench-bar');
+
   canvas.addEventListener('pointerdown', e => {
+    if (isUiOverlay(e.target)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && !benchDraw && !resizing) {
+      const [a, b] = [...pointers.values()];
+      const r = canvas.getBoundingClientRect();
+      const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
+      pinch = {
+        d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s0: pan.s,
+        wx: (midX - pan.x) / pan.s, wy: (midY - pan.y) / pan.s
+      };
+      drag = null; panning = null; showGuides(null, null); showReadout(null);
+      return;
+    }
+
     const lab = curLab();
+    const resizeEl = e.target.closest('.resize-handle');
+    if (resizeEl && state.tool === 'select') {
+      const it = lab.items.find(i => i.id === resizeEl.dataset.resize);
+      if (it) {
+        canvas.setPointerCapture(e.pointerId);
+        resizing = { it, el: resizeEl.parentElement, sx: e.clientX, sy: e.clientY, ow: it.w, oh: it.h, p: pct(e) };
+        resizing.el.classList.add('resizing');
+      }
+      return;
+    }
+
     const itemEl = e.target.closest('.item');
     const p = pct(e);
+
     if (state.tool === 'delete') {
-      if (itemEl) { removeItem(lab, itemEl.dataset.id); draw(); }
+      if (itemEl) {
+        removeItem(lab, itemEl.dataset.id);
+        draw(); updateHeaderStats();
+      } else {
+        canvas.setPointerCapture(e.pointerId);
+        panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
+      }
       return;
     }
     if (state.tool === 'seat' && !itemEl) {
+      if (p.x < 0 || p.x > 100 || p.y < 0 || p.y > 100) {
+        canvas.setPointerCapture(e.pointerId);
+        panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
+        return;
+      }
       const x = clamp(p.x, 3, 97), y = clamp(p.y, 4, 96);
       const it = { id: uid(), type: 'seat', x, y, clientId: null };
-      lab.items.push(it); save(); draw();
+      lab.items.push(it); save(); draw(); updateHeaderStats();
       openClient(it.id, true);
       return;
     }
     if (state.tool === 'bench' && !itemEl) {
+      if (p.x < 0 || p.x > 100 || p.y < 0 || p.y > 100) {
+        canvas.setPointerCapture(e.pointerId);
+        panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
-      benchDraw = { x0: p.x, y0: p.y, sx: e.clientX, sy: e.clientY, pending: true };
+      benchDraw = { x0: clamp(p.x, 0, 100), y0: clamp(p.y, 0, 100), sx: e.clientX, sy: e.clientY, pending: true };
       return;
     }
-    if (state.tool === 'select' && itemEl) {
-      canvas.setPointerCapture(e.pointerId);
-      const it = lab.items.find(i => i.id === itemEl.dataset.id);
-      drag = { el: itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, p };
+    if (state.tool === 'select') {
+      if (itemEl) {
+        canvas.setPointerCapture(e.pointerId);
+        const it = lab.items.find(i => i.id === itemEl.dataset.id);
+        if (it.type === 'bench' && state.selectedBenchId !== it.id) {
+          state.selectedBenchId = it.id;
+          draw();
+          const refreshed = world.querySelector(`.item.bench[data-id="${it.id}"]`);
+          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, p };
+        } else {
+          if (it.type === 'seat' && state.selectedBenchId) { state.selectedBenchId = null; draw(); }
+          const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
+          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, p };
+        }
+      } else {
+        if (state.selectedBenchId) { state.selectedBenchId = null; draw(); }
+        canvas.setPointerCapture(e.pointerId);
+        panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
+      }
     }
   });
 
   canvas.addEventListener('pointermove', e => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+      const ns = clamp(pinch.s0 * d / pinch.d0, 0.35, 3);
+      const r = canvas.getBoundingClientRect();
+      const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
+      pan.s = ns;
+      pan.x = midX - pinch.wx * ns;
+      pan.y = midY - pinch.wy * ns;
+      applyZoom();
+      return;
+    }
+    if (panning) {
+      const dx = e.clientX - panning.sx, dy = e.clientY - panning.sy;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) panning.moved = true;
+      if (panning.moved) { pan.x = panning.x0 + dx; pan.y = panning.y0 + dy; applyZoom(); }
+      return;
+    }
+    if (resizing) {
+      const dx = e.clientX - resizing.sx, dy = e.clientY - resizing.sy;
+      const nw = clamp(resizing.ow + dx / resizing.p.w * 100, 6, 100 - resizing.it.x);
+      const nh = clamp(resizing.oh + dy / resizing.p.h * 100, 6, 100 - resizing.it.y);
+      resizing.it.w = nw; resizing.it.h = nh;
+      resizing.el.style.width = nw + '%'; resizing.el.style.height = nh + '%';
+      return;
+    }
     if (benchDraw) {
       if (benchDraw.pending) {
-        if (Math.abs(e.clientX - benchDraw.sx) < 3 && Math.abs(e.clientY - benchDraw.sy) < 3) return;
+        if (Math.abs(e.clientX - benchDraw.sx) < 5 && Math.abs(e.clientY - benchDraw.sy) < 5) return;
         benchDraw.pending = false;
         const tmp = document.createElement('div');
         tmp.className = 'item bench resizing';
         tmp.id = 'tmpBench';
+        tmp.textContent = '实验台';
         world.appendChild(tmp);
       }
       const p0 = pct(e), tmp = $('#tmpBench'); if (!tmp) return;
-      let mx = p0.x, my = p0.y;
+      let mx = clamp(p0.x, 0, 100), my = clamp(p0.y, 0, 100);
       if (state.snap) {
-        const { W, H, v: vlines, h: hlines } = snapLines(null);
+        const { v: vlines, h: hlines } = snapLines(null);
         const TOL = 10 / pan.s;
         let gx = null, gy = null, lx = null, ly = null, bv = TOL, bh = TOL;
-        vlines.forEach(L => { const d = L.v - mx / 100 * W; if (Math.abs(d) < Math.abs(bv)) { bv = d; gx = L.v; lx = L.label; } });
-        hlines.forEach(L => { const d = L.v - my / 100 * H; if (Math.abs(d) < Math.abs(bh)) { bh = d; gy = L.v; ly = L.label; } });
-        if (gx != null) mx = gx / W * 100;
-        if (gy != null) my = gy / H * 100;
+        vlines.forEach(L => { const d = L.v - mx / 100 * WORLD_W; if (Math.abs(d) < Math.abs(bv)) { bv = d; gx = L.v; lx = L.label; } });
+        hlines.forEach(L => { const d = L.v - my / 100 * WORLD_H; if (Math.abs(d) < Math.abs(bh)) { bh = d; gy = L.v; ly = L.label; } });
+        if (gx != null) mx = gx / WORLD_W * 100;
+        if (gy != null) my = gy / WORLD_H * 100;
         showGuides(gx, gy);
         const ds = { gx, gy, lx, ly, dv: gx == null ? null : bv, dh: gy == null ? null : bh };
         buzzSnap(ds); showReadout(ds);
-      } else { showReadout(null); }
+      } else { showGuides(null, null); showReadout(null); }
       const x = Math.min(benchDraw.x0, mx), y = Math.min(benchDraw.y0, my);
       const w = Math.abs(mx - benchDraw.x0), h = Math.abs(my - benchDraw.y0);
       tmp.style.left = x + '%'; tmp.style.top = y + '%'; tmp.style.width = w + '%'; tmp.style.height = h + '%';
@@ -615,10 +1430,12 @@ function renderMap() {
     }
     if (drag) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+        drag.moved = true;
+        if (drag.it.type === 'seat') drag.el.classList.add('dragging');
+      }
       if (drag.moved) {
-        const p = drag.p;
-        let nx = drag.ox + dx / p.w * 100, ny = drag.oy + dy / p.h * 100;
+        let nx = drag.ox + dx / drag.p.w * 100, ny = drag.oy + dy / drag.p.h * 100;
         if (drag.it.type === 'bench') {
           nx = clamp(nx, 0, 100 - drag.it.w); ny = clamp(ny, 0, 100 - drag.it.h);
         } else { nx = clamp(nx, 3, 97); ny = clamp(ny, 4, 96); }
@@ -637,30 +1454,48 @@ function renderMap() {
     }
   });
 
-  canvas.addEventListener('pointerup', e => {
+  function finishPointer(e, cancelled) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (panning && panning.id === e.pointerId) panning = null;
+    if (resizing) {
+      resizing.el.classList.remove('resizing');
+      resizing = null;
+      if (!cancelled) save();
+      return;
+    }
     const lab = curLab();
     if (benchDraw) {
-      const cur = benchDraw.cur;
+      const cur = benchDraw.cur, wasPending = benchDraw.pending, x0 = benchDraw.x0, y0 = benchDraw.y0;
       $('#tmpBench') && $('#tmpBench').remove();
       benchDraw = null;
       showGuides(null, null); showReadout(null);
-      const ws = worldSize();
-      if (cur && cur.w / 100 * (ws.W * pan.s) > 24 && cur.h / 100 * (ws.H * pan.s) > 14) {
-        lab.items.push({ id: uid(), type: 'bench', x: cur.x, y: cur.y, w: cur.w, h: cur.h });
-        save(); draw();
+      if (!cancelled) {
+        if (wasPending) {
+          // 轻点直接放置标准尺寸实验台
+          const w = 36, h = 13;
+          const nb = { id: uid(), type: 'bench', label: '实验台', x: clamp(x0 - w / 2, 0, 100 - w), y: clamp(y0 - h / 2, 0, 100 - h), w, h };
+          lab.items.push(nb); state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats();
+        } else if (cur && cur.w / 100 * WORLD_W > 28 && cur.h / 100 * WORLD_H > 18) {
+          const nb = { id: uid(), type: 'bench', label: '实验台', x: cur.x, y: cur.y, w: cur.w, h: cur.h };
+          lab.items.push(nb); state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats();
+        } else draw();
       } else draw();
       return;
     }
     if (drag) {
       const d = drag; drag = null;
+      d.el.classList.remove('dragging');
       showGuides(null, null); showReadout(null);
-      if (d.moved) { save(); }
-      else if (d.it.type === 'seat') openClient(d.it.id, false);
+      if (!cancelled) {
+        if (d.moved) save();
+        else if (d.it.type === 'seat') openClient(d.it.id, false);
+      } else draw();
     }
-  });
+  }
+  canvas.addEventListener('pointerup', e => finishPointer(e, false));
+  canvas.addEventListener('pointercancel', e => finishPointer(e, true));
 }
-
-function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 function removeItem(lab, id) {
   const it = lab.items.find(i => i.id === id); if (!it) return;
@@ -670,11 +1505,15 @@ function removeItem(lab, id) {
     delete lab.clients[it.clientId];
   }
   lab.items = lab.items.filter(i => i.id !== id);
+  if (state.selectedBenchId === id) state.selectedBenchId = null;
   save();
 }
 
 /* ---------- 客户详情弹层 ---------- */
 let editingSeatId = null;
+let visitDraft = { photos: [], audio: null };
+let recorder = null, recChunks = [], recStream = null;
+
 function openClient(seatId, brandNew) {
   const lab = curLab();
   const seat = lab.items.find(i => i.id === seatId); if (!seat) return;
@@ -689,133 +1528,167 @@ function openClient(seatId, brandNew) {
 }
 
 function renderSheet(focusName) {
-  if (document.querySelector('#recBtn') && document.querySelector('#recBtn').classList.contains('recording')) {
-    stopRec(true);
-  }
+  if ($('#recBtn') && $('#recBtn').classList.contains('recording')) stopRec(true);
   const lab = curLab();
-  const seat = lab.items.find(i => i.id === editingSeatId);
+  const seat = lab.items.find(i => i.id === editingSeatId); if (!seat) return;
   const c = lab.clients[seat.clientId];
   if (!Array.isArray(c.photos)) c.photos = [];
   const sheet = $('#sheet');
+  const initials = c.name ? (c.name.length <= 2 ? c.name : c.name.slice(-2)) : '?';
+
   sheet.innerHTML = `
+    <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2>客户信息</h2>
-      <button id="closeSheet">完成</button>
+      <div class="sheet-avatar ${c.target}" id="sheetAvatar">${esc(initials)}</div>
+      <h2 id="sheetTitle">${esc(c.name || '新座位客户')}</h2>
+      <button class="sheet-done" id="closeSheet">完成</button>
     </div>
-    <div class="field">
-      <label>姓名</label>
-      <input id="fName" value="${esc(c.name)}" placeholder="如：张三">
-    </div>
-    <div class="field">
-      <label>是否目标客户</label>
-      <div class="seg">
-        <button data-v="target" class="${c.target === 'target' ? 'on' : ''}">目标</button>
-        <button data-v="nontarget" class="${c.target === 'nontarget' ? 'on' : ''}">非目标</button>
-        <button data-v="unknown" class="${c.target === 'unknown' ? 'on' : ''}">待定</button>
+
+    <div class="sheet-card">
+      <div class="field">
+        <label>是否目标客户</label>
+        <div class="seg">
+          <button data-v="target" class="${c.target === 'target' ? 'on' : ''}"><i></i>目标</button>
+          <button data-v="nontarget" class="${c.target === 'nontarget' ? 'on' : ''}"><i></i>非目标</button>
+          <button data-v="unknown" class="${c.target === 'unknown' ? 'on' : ''}"><i></i>待定</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>姓名</label>
+        <input id="fName" value="${esc(c.name)}" placeholder="如：张三">
+      </div>
+      <div class="row2">
+        <div class="field"><label>年级</label><input id="fGrade" value="${esc(c.grade)}" placeholder="研一 / 博二"></div>
+        <div class="field"><label>课题组</label><input id="fGroup" value="${esc(c.group)}" placeholder="王老师组"></div>
+      </div>
+      <div class="field">
+        <label>电话 / 微信</label>
+        <div class="input-with-act">
+          <input id="fPhone" value="${esc(c.phone)}" placeholder="选填">
+          <a class="mini-act" id="callBtn" style="${/^[\d+\-\s]{7,}$/.test(c.phone || '') ? '' : 'display:none'}" href="tel:${esc((c.phone || '').replace(/\s+/g, ''))}">${ICONS.phone}拨打</a>
+          <button class="mini-act" id="copyPhoneBtn" type="button" style="${c.phone ? '' : 'display:none'}">${ICONS.copy}复制</button>
+        </div>
       </div>
     </div>
-    <div class="row2">
-      <div class="field"><label>年级</label><input id="fGrade" value="${esc(c.grade)}" placeholder="研一 / 大三"></div>
-      <div class="field"><label>课题组</label><input id="fGroup" value="${esc(c.group)}" placeholder="王老师组"></div>
-    </div>
-    <div class="field"><label>电话 / 微信</label><input id="fPhone" value="${esc(c.phone)}" placeholder="选填"></div>
-    <div class="field"><label>备注</label><textarea id="fMemo" placeholder="做什么方向、用什么抗体、什么时候可能采购">${esc(c.memo)}</textarea></div>
-    <div class="field">
-      <label>备注照片（${c.photos.length}）</label>
+
+    <div class="sheet-card">
+      <div class="sheet-card-title">备注与照片<span class="sub">${c.photos.length} 张照片</span></div>
+      <div class="field"><textarea id="fMemo" placeholder="研究方向、病理染色/免疫组化需求、采购周期等">${esc(c.memo)}</textarea></div>
       <div class="photo-grid">
         ${c.photos.map((p, i) => `
           <div class="photo-thumb">
             <img src="${p}" data-pi="${i}" alt="照片${i + 1}">
             <button class="pdel" data-pdel="${i}" title="删除">✕</button>
           </div>`).join('')}
-        <label class="photo-add">＋拍照/选图<input type="file" id="fPhoto" accept="image/*" multiple hidden></label>
+        <label class="photo-add">${ICONS.camera}<span>加照片</span><input type="file" id="fPhoto" accept="image/*" multiple hidden></label>
       </div>
     </div>
-    <div class="section-title">拜访记录（${c.visits.length}）</div>
-    ${c.visits.length ? c.visits.map((v, i) => `
-      <div class="visit">
-        <div class="vbody"><div class="vdate">${esc(v.date)}</div><div class="vnote">${esc(v.note) || '（无备注）'}</div>
-          ${(v.photos && v.photos.length) ? `<div class="vphotos">${v.photos.map(p => `<img src="${p}" data-vimg="${i}" alt="拜访照片">`).join('')}</div>` : ''}
-          ${v.audio ? `<div class="vaudio"><audio controls preload="none" src="${v.audio}"></audio></div>` : ''}
+
+    <div class="sheet-card">
+      <div class="sheet-card-title">拜访记录<span class="sub">共 ${c.visits.length} 次</span></div>
+      <div class="visit-composer">
+        <div class="add-visit-top">
+          <input type="date" id="vDate" value="${today()}">
+          <input type="text" id="vNote" placeholder="这次聊了什么 / 下次何时来">
         </div>
-        <button class="vdel" data-i="${i}" title="删除">✕</button>
-      </div>`).join('') : '<div class="visits-empty">还没记录，拜访完记一句</div>'}
-    <div class="add-visit">
-      <input type="date" id="vDate" value="${today()}">
-      <input type="text" id="vNote" placeholder="这次聊了什么 / 下次何时来">
-      <button id="addVisit">记一笔</button>
+        <div class="vattach">
+          <label class="attach-btn">${ICONS.camera}<span>照片</span><input type="file" id="vPhoto" accept="image/*" multiple hidden></label>
+          <button class="attach-btn" id="recBtn" type="button">${ICONS.mic}<span>录音</span></button>
+          <button class="submit-visit" id="addVisit" type="button">记一笔</button>
+          <div class="vattach-tip" id="recTip"></div>
+        </div>
+        <div class="draft-preview" id="visitDraft"></div>
+      </div>
+      ${c.visits.length ? `<div class="timeline">${c.visits.map((v, i) => `
+        <div class="visit">
+          <div class="vbody">
+            <div class="vdate">${esc(v.date)}</div>
+            <div class="vnote">${esc(v.note) || '（仅附件记录）'}</div>
+            ${(v.photos && v.photos.length) ? `<div class="vphotos">${v.photos.map(p => `<img src="${p}" alt="拜访照片">`).join('')}</div>` : ''}
+            ${v.audio ? `<div class="vaudio"><audio controls preload="none" src="${v.audio}"></audio></div>` : ''}
+          </div>
+          <button class="vdel" data-i="${i}" title="删除">✕</button>
+        </div>`).join('')}</div>` : '<div class="visits-empty">还没拜访记录，拜访完顺手记一笔</div>'}
     </div>
-    <div class="vattach">
-      <label class="attach-btn">📷 加照片<input type="file" id="vPhoto" accept="image/*" multiple hidden></label>
-      <button class="attach-btn" id="recBtn" type="button">🎤 录音</button>
-      <span class="vattach-tip" id="recTip"></span>
-    </div>
-    <div class="draft-preview" id="visitDraft"></div>`;
+
+    <button class="btn danger block" id="delSeatBtn" type="button">${ICONS.trash}删除这个座位</button>`;
 
   $('#closeSheet').onclick = closeSheet;
-  const bind = (sel, key) => { $(sel).oninput = e => { c[key] = e.target.value; save(); if (key === 'name') refreshSeats(); }; };
+  const syncContactBtns = () => {
+    const ph = (c.phone || '').trim();
+    $('#copyPhoneBtn').style.display = ph ? '' : 'none';
+    const isNum = /^[\d+\-\s]{7,}$/.test(ph);
+    $('#callBtn').style.display = isNum ? '' : 'none';
+    if (isNum) $('#callBtn').href = 'tel:' + ph.replace(/\s+/g, '');
+  };
+  const bind = (sel, key) => {
+    $(sel).oninput = e => {
+      c[key] = e.target.value; save();
+      if (key === 'name') {
+        $('#sheetTitle').textContent = c.name || '新座位客户';
+        $('#sheetAvatar').textContent = c.name ? (c.name.length <= 2 ? c.name : c.name.slice(-2)) : '?';
+        refreshSeatVisual(seat.id);
+      }
+      if (key === 'phone') syncContactBtns();
+    };
+  };
   bind('#fName', 'name'); bind('#fGrade', 'grade'); bind('#fGroup', 'group'); bind('#fPhone', 'phone'); bind('#fMemo', 'memo');
+
+  $('#copyPhoneBtn').onclick = () => {
+    if (navigator.clipboard && c.phone) navigator.clipboard.writeText(c.phone).then(() => toast('已复制联系方式'), () => toast('复制失败'));
+  };
   sheet.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
     c.target = b.dataset.v; save();
     sheet.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+    $('#sheetAvatar').className = 'sheet-avatar ' + c.target;
+    refreshSeatVisual(seat.id);
   });
   sheet.querySelectorAll('.vdel').forEach(b => b.onclick = () => {
-    c.visits.splice(+b.dataset.i, 1); save(); renderSheet();
+    c.visits.splice(+b.dataset.i, 1); save(); renderSheet(); toast('已删除该条记录');
   });
-  sheet.querySelectorAll('.vphotos img').forEach(img => img.onclick = () => openViewer(img.src));
+  sheet.querySelectorAll('.vphotos img, .photo-thumb img').forEach(img => img.onclick = () => openViewer(img.src));
   $('#addVisit').onclick = () => {
     const note = $('#vNote').value.trim();
     const hasAttach = visitDraft.photos.length || visitDraft.audio;
-    if (!note && !hasAttach) { $('#vNote').focus(); return; }
+    if (!note && !hasAttach) { $('#vNote').focus(); toast('请填写内容或添加照片/语音'); return; }
     c.visits.unshift({ date: $('#vDate').value || today(), note, photos: visitDraft.photos.slice(), audio: visitDraft.audio });
     visitDraft = { photos: [], audio: null };
     stopRec(false);
-    save(); renderSheet();
+    if (save()) { renderSheet(); toast('已记一笔'); }
   };
-  $('#vPhoto').onchange = e => addVisitPhotos(c, e.target.files);
-  bindRecorder(c, sheet);
-  renderVisitDraft();
-  if (focusName) setTimeout(() => $('#fName').focus(), 50);
-
-  $('#fPhoto').onchange = e => addPhotos(c, e.target.files);
-  sheet.querySelectorAll('.photo-thumb img').forEach(img => img.onclick = () => openViewer(img.src));
+  $('#vNote').onkeydown = e => { if (e.key === 'Enter') $('#addVisit').click(); };
+  $('#vPhoto').onchange = e => addVisitPhotos(e.target.files);
+  $('#fPhoto').onchange = e => addClientPhotos(c, e.target.files);
   sheet.querySelectorAll('.pdel').forEach(b => b.onclick = () => {
     c.photos.splice(+b.dataset.pdel, 1); save(); renderSheet();
   });
+  $('#delSeatBtn').onclick = () => {
+    if (confirm('删除这个座位及其客户记录？')) {
+      delete lab.clients[seat.clientId];
+      lab.items = lab.items.filter(i => i.id !== seat.id);
+      save();
+      stopRec(true); visitDraft = { photos: [], audio: null }; editingSeatId = null;
+      $('#overlay').classList.remove('show');
+      renderMap(); toast('已删除座位');
+    }
+  };
+  bindRecorder();
+  renderVisitDraft();
+  if (focusName) setTimeout(() => $('#fName').focus(), 80);
 }
 
-function addPhotos(c, files) {
-  const list = [...files]; if (!list.length) return;
-  let left = list.length, failed = 0;
-  list.forEach(f => {
-    const r = new FileReader();
-    r.onerror = () => { failed++; done(); };
-    r.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const MAX = 1000;
-        const s = Math.min(1, MAX / Math.max(img.width, img.height));
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        c.photos.push(cv.toDataURL('image/jpeg', 0.72));
-        done();
-      };
-      img.onerror = () => { failed++; done(); };
-      img.src = r.result;
-    };
-    r.readAsDataURL(f);
-  });
-  function done() {
-    if (--left > 0) return;
-    if (failed) alert(failed + ' 张图片读取失败');
-    save();
-    try { renderSheet(); } catch (err) {}
-  }
+function refreshSeatVisual(seatId) {
+  const lab = curLab();
+  const it = lab.items.find(i => i.id === seatId);
+  const el = document.querySelector(`#world .item.seat[data-id="${seatId}"]`);
+  if (!it || !el) return;
+  const c = it.clientId && lab.clients[it.clientId];
+  el.classList.remove('target', 'nontarget', 'unknown', 'vacant');
+  el.classList.add(c ? c.target : 'vacant');
+  const label = c ? (c.name ? (c.name.length <= 3 ? c.name : c.name.slice(-2)) : '?') : '+';
+  if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.textContent = label;
+  el.style.fontSize = label.length >= 3 ? '13px' : '';
 }
-
-let visitDraft = { photos: [], audio: null };
-let recorder = null, recChunks = [], recStream = null;
 
 function compressImage(file, cb) {
   const r = new FileReader();
@@ -836,13 +1709,24 @@ function compressImage(file, cb) {
   r.readAsDataURL(file);
 }
 
-function addVisitPhotos(c, files) {
+function addClientPhotos(c, files) {
+  const list = [...files]; if (!list.length) return;
+  let left = list.length, failed = 0;
+  list.forEach(f => compressImage(f, data => {
+    if (data) c.photos.push(data); else failed++;
+    if (--left > 0) return;
+    if (failed) toast(failed + ' 张图片读取失败');
+    if (save()) renderSheet();
+  }));
+}
+
+function addVisitPhotos(files) {
   const list = [...files]; if (!list.length) return;
   let left = list.length, failed = 0;
   list.forEach(f => compressImage(f, data => {
     if (data) visitDraft.photos.push(data); else failed++;
     if (--left > 0) return;
-    if (failed) alert(failed + ' 张图片读取失败');
+    if (failed) toast(failed + ' 张图片读取失败');
     renderVisitDraft();
   }));
 }
@@ -860,7 +1744,7 @@ function renderVisitDraft() {
   if (visitDraft.audio) {
     const w = document.createElement('div');
     w.style.cssText = 'display:flex;align-items:center;gap:6px';
-    w.innerHTML = `<audio controls src="${visitDraft.audio}"></audio><button class="a-del">移除语音</button>`;
+    w.innerHTML = `<audio controls src="${visitDraft.audio}"></audio><button class="a-del" type="button">移除</button>`;
     w.querySelector('.a-del').onclick = () => { visitDraft.audio = null; renderVisitDraft(); };
     box.appendChild(w);
   }
@@ -873,26 +1757,21 @@ function stopRec(discard) {
   }
   if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
   const btn = $('#recBtn');
-  if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 录音'; }
+  if (btn) { btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>'; }
 }
-window.__stopRec = stopRec;
 
-function bindRecorder(c, sheet) {
+function bindRecorder() {
   const btn = $('#recBtn'), tip = $('#recTip');
   if (!btn) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    btn.disabled = true; btn.style.opacity = '.5';
+    btn.disabled = true; btn.style.opacity = '.48';
     tip.textContent = '当前环境不支持录音（需 HTTPS 或 localhost）';
     return;
   }
   btn.onclick = async () => {
     if (recorder && recorder.state === 'recording') { stopRec(false); return; }
-    try {
-      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      tip.textContent = '没拿到麦克风权限，检查系统/浏览器授权';
-      return;
-    }
+    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (err) { tip.textContent = '未获得麦克风权限，请检查浏览器授权'; return; }
     recChunks = [];
     let mime = '';
     if (window.MediaRecorder.isTypeSupported) {
@@ -900,14 +1779,14 @@ function bindRecorder(c, sheet) {
       else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
     }
     try { recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream); }
-    catch (err) { tip.textContent = '录音初始化失败：' + err.message; stopRec(true); return; }
+    catch (err) { tip.textContent = '录音初始化失败'; stopRec(true); return; }
     recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     recorder.onstop = () => {
       const discard = recorder && recorder._discard;
       const type = (recorder && recorder.mimeType) || mime || 'audio/webm';
       recorder = null;
       if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
-      btn.classList.remove('recording'); btn.textContent = '🎤 录音';
+      btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>';
       tip.textContent = '';
       if (discard || !recChunks.length) { recChunks = []; return; }
       const blob = new Blob(recChunks, { type });
@@ -917,35 +1796,24 @@ function bindRecorder(c, sheet) {
       r.readAsDataURL(blob);
     };
     recorder.start();
-    btn.classList.add('recording'); btn.textContent = '⏹ 停止录音';
-    tip.textContent = '正在录音，再点一下停止';
+    btn.classList.add('recording'); btn.innerHTML = '<span>⏹ 停止</span>';
+    tip.textContent = '正在录音，再点一下结束';
   };
-  sheet._recBound = true;
 }
 
 function openViewer(src) { $('#viewerImg').src = src; $('#viewer').classList.add('show'); }
-$('#viewer').onclick = () => $('#viewer').classList.remove('show');
+$('#viewer').onclick = e => { if (e.target.id === 'viewer' || e.target.id === 'viewerClose') $('#viewer').classList.remove('show'); };
 
-function refreshSeats() {
-  // 姓名改动时同步地图上的座位文字，不重绘整个地图
-  const lab = curLab();
-  document.querySelectorAll('#canvas .item.seat').forEach(el => {
-    const it = lab.items.find(i => i.id === el.dataset.id);
-    if (!it || it.type !== 'seat') return;
-    const c = it.clientId && lab.clients[it.clientId];
-    if (c) { el.firstChild && el.firstChild.nodeType === 3 ? (el.firstChild.textContent = c.name ? c.name.slice(-2) : '?') : null; }
-  });
-}
-
+function closeSimpleSheet() { $('#overlay').classList.remove('show'); }
 function closeSheet() {
+  if (!editingSeatId) { closeSimpleSheet(); return; }
   stopRec(true);
   visitDraft = { photos: [], audio: null };
   const lab = curLab();
-  const seat = lab.items.find(i => i.id === editingSeatId);
+  const seat = lab && lab.items.find(i => i.id === editingSeatId);
   if (seat && seat.clientId) {
     const c = lab.clients[seat.clientId];
-    if (!c.name && !c.memo && !c.visits.length && !c.grade && !c.group && !c.phone && !(c.photos && c.photos.length)) {
-      // 什么都没填的新座位，保留空座位
+    if (c && !c.name && !c.memo && !c.visits.length && !c.grade && !c.group && !c.phone && !(c.photos && c.photos.length)) {
       delete lab.clients[seat.clientId]; seat.clientId = null; save();
     }
   }
@@ -955,19 +1823,43 @@ function closeSheet() {
 }
 $('#overlay').onclick = e => { if (e.target.id === 'overlay') closeSheet(); };
 
-/* ---------- 导航 / 导入导出 ---------- */
-$('#back').onclick = () => {
-  if (state.view === 'map') { state.view = 'labs'; render(); }
-  else if (state.view === 'labs') { state.view = 'units'; render(); }
-};
+/* ---------- 备份管理弹层 ---------- */
+$('#backupBtn').onclick = () => {
+  const bytes = new Blob([JSON.stringify(db)]).size;
+  const kb = (bytes / 1024).toFixed(1);
+  const pctUsed = Math.min(100, Math.round(bytes / (5 * 1024 * 1024) * 100));
+  const cls = pctUsed > 85 ? 'full' : (pctUsed > 60 ? 'warn' : '');
+  let labs = 0, clients = 0;
+  db.units.forEach(u => { labs += u.labs.length; u.labs.forEach(l => clients += Object.keys(l.clients || {}).length); });
 
-$('#export').onclick = () => {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = '座位拜访地图-' + today() + '.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>数据备份与恢复</h2>
+      <button class="sheet-done" id="closeBackup">关闭</button>
+    </div>
+    <div class="sheet-card">
+      <div class="sheet-card-title">本地存储占用<span class="sub">${kb} KB / 约 5 MB</span></div>
+      <div class="quota-bar"><div class="quota-fill ${cls}" style="width:${Math.max(2, pctUsed)}%"></div></div>
+      <div class="hint" style="margin-top:6px">共 ${db.units.length} 个单位 · ${labs} 个实验室 · ${clients} 位客户（含照片与语音）</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn block" id="doExport">${ICONS.backup}导出 JSON 备份文件</button>
+      <button class="btn secondary block" id="doImport">导入 JSON 备份（覆盖当前）</button>
+    </div>`;
+  $('#overlay').classList.add('show');
+  $('#closeBackup').onclick = closeSimpleSheet;
+  $('#doExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '座位拜访地图-' + today() + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    closeSimpleSheet(); toast('已导出备份文件');
+  };
+  $('#doImport').onclick = () => { closeSimpleSheet(); $('#import').click(); };
 };
 
 $('#import').onchange = e => {
@@ -978,11 +1870,17 @@ $('#import').onchange = e => {
       const d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.units)) throw new Error('格式不对');
       if (!confirm('导入会覆盖当前全部数据，继续？')) return;
-      db = d; save(); state.view = 'units'; state.unitId = null; state.labId = null; render();
-    } catch (err) { alert('导入失败：文件格式不对'); }
+      db = d; save(); state.view = 'units'; state.unitId = null; state.labId = null; render(); toast('导入成功');
+    } catch (err) { toast('导入失败：JSON 文件格式不对'); }
   };
   r.readAsText(f);
   e.target.value = '';
+};
+
+/* ---------- 返回导航 ---------- */
+$('#back').onclick = () => {
+  if (state.view === 'map') { state.view = 'labs'; state.selectedBenchId = null; render(); }
+  else if (state.view === 'labs') { state.view = 'units'; render(); }
 };
 
 render();
