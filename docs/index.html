@@ -70,21 +70,33 @@
   /* Apple 磨砂顶部导航栏 */
   header {
     display: flex; align-items: center; gap: 8px;
-    padding: 8px 14px; min-height: 54px;
+    padding: 8px 14px; min-height: 52px;
     background: var(--glass-strong);
     backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px);
     border-bottom: .5px solid var(--border);
     z-index: 10; flex: none;
+    transition: background .2s, border-color .2s;
   }
+  header.large-top {
+    background: rgba(242, 242, 247, .82);
+    border-bottom-color: transparent;
+  }
+  header.large-top .head-title { opacity: 0; transition: opacity .18s ease; }
+  header.large-top.scrolled {
+    background: var(--glass-strong);
+    border-bottom-color: var(--border);
+  }
+  header.large-top.scrolled .head-title { opacity: 1; }
   .head-title { flex: 1; min-width: 0; text-align: center; }
   .head-title h1 {
-    font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.02em; color: var(--text);
+    font-size: 16.5px; font-weight: 600; margin: 0; letter-spacing: -.02em; color: var(--text);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .head-title .head-sub {
-    font-size: 11.5px; color: var(--text-2); margin-top: 1px; letter-spacing: -.005em;
+    font-size: 11px; color: var(--text-2); margin-top: 1px; letter-spacing: -.005em;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .head-right { display: flex; align-items: center; gap: 6px; flex: none; }
   .icon-btn {
     width: 34px; height: 34px; border: 0; border-radius: 50%;
     background: var(--fill); color: var(--primary);
@@ -93,17 +105,55 @@
   }
   .icon-btn:active { transform: scale(.9); background: var(--fill-strong); }
   .icon-btn.hidden { visibility: hidden; pointer-events: none; }
+  .icon-btn.primary-circle { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(0, 122, 255, .28); }
   .pill-btn {
     height: 32px; padding: 0 11px; border: 0; border-radius: 999px;
-    background: var(--fill); color: var(--primary); font-size: 13px; font-weight: 600;
+    background: var(--fill); color: var(--primary); font-size: 12.5px; font-weight: 600;
     cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex: none;
     transition: background .16s, transform .16s var(--spring);
   }
   .pill-btn:active { transform: scale(.94); background: var(--fill-strong); }
 
-  /* 主体 */
-  main { flex: 1; overflow-y: auto; padding: 14px 16px calc(28px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
+  /* 主体与页面转场 */
+  main { flex: 1; overflow-y: auto; padding: 6px 16px calc(32px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
   main.map-mode { padding: 0; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  main.push-in { animation: pushIn .24s var(--spring); }
+  main.pop-in { animation: popIn .22s var(--spring); }
+  @keyframes pushIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes popIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: translateX(0); } }
+
+  /* iOS 大标题与待跟进横向工作台 */
+  .large-title-wrap { margin: 2px 2px 12px; }
+  .large-title {
+    font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1.2;
+    color: var(--text); margin: 0;
+  }
+  .large-sub { font-size: 13px; color: var(--text-2); margin-top: 3px; }
+  .followup-rail {
+    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    margin: 0 -16px 16px; padding: 2px 16px 4px;
+  }
+  .followup-rail::-webkit-scrollbar { display: none; }
+  .followup-card {
+    flex: none; width: 156px; background: var(--surface); border-radius: 15px;
+    padding: 11px 12px; box-shadow: var(--shadow-sm); cursor: pointer;
+    display: flex; flex-direction: column; gap: 5px;
+    transition: transform .16s var(--spring), background .15s;
+  }
+  .followup-card:active { transform: scale(.96); background: #f9f9fb; }
+  .followup-top { display: flex; align-items: center; gap: 7px; }
+  .followup-dot {
+    width: 26px; height: 26px; border-radius: 50%; flex: none;
+    background: linear-gradient(155deg, #47da6c, #24b34a); color: #fff;
+    font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .followup-name { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .followup-meta { font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .followup-tag {
+    align-self: flex-start; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+    background: var(--target-soft); color: var(--target-text);
+  }
+  .followup-tag.due { background: rgba(255, 149, 0, .14); color: #b25e00; }
 
   /* iOS 风格填充搜索栏与统计条 */
   .search-wrap { position: relative; margin-bottom: 14px; }
@@ -157,7 +207,7 @@
   }
   .card:active { transform: scale(.98); background: #f9f9fb; }
   .card-ico {
-    width: 42px; height: 42px; border-radius: 12px; flex: none;
+    width: 44px; height: 44px; border-radius: 13px; flex: none; overflow: hidden;
     background: linear-gradient(145deg, rgba(0, 122, 255, .14), rgba(0, 122, 255, .07));
     color: var(--primary);
     display: flex; align-items: center; justify-content: center;
@@ -165,6 +215,44 @@
   .card-ico.lab {
     background: linear-gradient(145deg, rgba(50, 173, 230, .18), rgba(0, 122, 255, .09));
     color: #0071e3;
+  }
+  .card-ico.has-img {
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
+  }
+  .card-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .large-title-row { display: flex; align-items: center; gap: 12px; }
+  .large-ico {
+    width: 46px; height: 46px; border-radius: 13px; overflow: hidden; flex: none;
+    box-shadow: var(--shadow-sm), inset 0 0 0 .5px rgba(0, 0, 0, .10);
+  }
+  .large-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* 抽屉内图标图片选择器（Apple 联系人头像风） */
+  .icon-picker {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 4px 0 14px;
+  }
+  .icon-preview {
+    width: 72px; height: 72px; border-radius: 20px; overflow: hidden; cursor: pointer;
+    background: linear-gradient(145deg, rgba(0, 122, 255, .14), rgba(0, 122, 255, .07));
+    color: var(--primary); display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--shadow-sm), inset 0 0 0 .5px var(--border);
+    transition: transform .16s var(--spring);
+  }
+  .icon-preview.lab { background: linear-gradient(145deg, rgba(50, 173, 230, .18), rgba(0, 122, 255, .09)); color: #0071e3; }
+  .icon-preview:active { transform: scale(.94); }
+  .icon-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .icon-preview svg { width: 28px; height: 28px; }
+  .icon-picker-btns { display: flex; align-items: center; gap: 12px; }
+  .icon-pick-btn {
+    font-size: 13px; font-weight: 600; color: var(--primary); cursor: pointer;
+    background: var(--primary-soft); padding: 5px 12px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .icon-pick-btn:active { opacity: .72; }
+  .icon-clear-btn {
+    border: 0; background: transparent; color: var(--nontarget); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 6px;
   }
   .card .grow { flex: 1; min-width: 0; }
   .card .name { font-weight: 600; font-size: 15.5px; color: var(--text); letter-spacing: -.015em; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -263,34 +351,35 @@
     border-radius: 6px;
   }
 
-  /* 顶部液态玻璃筛选条 */
+  /* 顶部液态玻璃筛选条（右边缘渐隐遮罩，窄屏不硬截断） */
   .map-filter-bar {
-    position: absolute; left: 12px; right: 12px; top: 10px; z-index: 6;
-    display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
-    pointer-events: none; padding: 2px 0 4px;
+    position: absolute; left: 10px; right: 10px; top: 10px; z-index: 6;
+    display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none;
+    pointer-events: auto; padding: 2px 20px 4px 2px;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 90%, transparent 100%);
   }
   .map-filter-bar::-webkit-scrollbar { display: none; }
   .filter-chip {
-    pointer-events: auto; flex: none;
-    height: 32px; padding: 0 11px; border-radius: 999px;
+    flex: none; height: 30px; padding: 0 10px; border-radius: 999px;
     border: .5px solid var(--border);
     background: var(--glass); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
-    font-size: 12.5px; font-weight: 600; color: var(--text-2);
-    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    font-size: 12px; font-weight: 600; color: var(--text-2);
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
     box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .75);
     transition: all .18s var(--spring);
   }
   .filter-chip:active { transform: scale(.94); }
-  .filter-chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .filter-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .filter-chip .dot.vacant { background: #fff; border: 1.5px dashed var(--text-3); }
-  .filter-chip.on { background: rgba(235, 245, 255, .94); color: var(--primary-dark); border-color: rgba(0, 122, 255, .4); }
+  .filter-chip.on { background: rgba(235, 245, 255, .95); color: var(--primary-dark); border-color: rgba(0, 122, 255, .42); }
   .filter-chip.on[data-f="target"] { background: rgba(235, 250, 239, .95); color: var(--target-text); border-color: rgba(52, 199, 89, .45); }
   .filter-chip.on[data-f="nontarget"] { background: rgba(255, 239, 238, .95); color: var(--nontarget-text); border-color: rgba(255, 59, 48, .42); }
   .filter-chip.on[data-f="unknown"] { background: rgba(242, 242, 247, .96); color: var(--text); border-color: rgba(142, 142, 147, .45); }
 
   /* 模式提示条（磨砂浅色胶囊） */
   .mode-banner {
-    position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 6;
+    position: absolute; left: 50%; top: 48px; transform: translateX(-50%); z-index: 6;
     background: var(--glass-strong); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
     color: var(--text); font-size: 12px; font-weight: 600;
     border: .5px solid var(--border);
@@ -298,9 +387,8 @@
     box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, .85);
     max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
   }
-  .mode-banner.danger { background: rgba(255, 241, 240, .95); color: var(--nontarget-text); border-color: rgba(255, 59, 48, .35); }
 
-  /* 右侧悬浮玻璃控制簇（撤销/重做 + 缩放 + 吸附） */
+  /* 右侧极简玻璃控制簇（仅留 撤销/重做 + 归位/吸附 + 可点击缩放胶囊） */
   .map-controls {
     position: absolute; right: 12px; bottom: calc(134px + var(--safe-b)); z-index: 7;
     display: flex; flex-direction: column; gap: 7px; align-items: center;
@@ -321,13 +409,126 @@
   .ctrl-btn:disabled { opacity: .32; cursor: default; }
   .ctrl-btn.on { color: var(--primary); background: var(--primary-soft); }
   .zoom-pill {
-    font-size: 10.5px; font-weight: 600; color: var(--text-2);
+    font-size: 10.5px; font-weight: 700; color: var(--text-2);
     background: var(--glass); backdrop-filter: saturate(180%) blur(18px);
-    border: .5px solid var(--border);
-    padding: 2px 7px; border-radius: 999px; box-shadow: var(--shadow-sm);
+    border: .5px solid var(--border); cursor: pointer;
+    padding: 3px 8px; border-radius: 999px; box-shadow: var(--shadow-sm);
+    transition: transform .14s var(--spring), background .14s;
+  }
+  .zoom-pill:active { transform: scale(.92); background: var(--surface); }
+
+  /* 底部悬浮 4 键液态玻璃 Dock（Apple Freeform 极简版） */
+  .bottom-dock {
+    position: absolute; left: 16px; right: 16px; bottom: calc(12px + var(--safe-b)); z-index: 7;
+    background: var(--glass-strong); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px);
+    border: .5px solid var(--border); border-radius: 24px;
+    padding: 5px; box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .92);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  }
+  .dock-btn {
+    border: 0; background: transparent; border-radius: 19px; padding: 7px 4px;
+    color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    transition: background .18s var(--spring), color .18s, transform .16s var(--spring);
+  }
+  .dock-btn:active { transform: scale(.91); }
+  .dock-btn.on { background: var(--primary-soft); color: var(--primary); }
+
+  /* 「+元素」悬浮玻璃弹出选择面板 */
+  .elem-popover {
+    position: absolute; right: 16px; bottom: calc(78px + var(--safe-b)); z-index: 12;
+    background: var(--glass-strong); backdrop-filter: saturate(200%) blur(28px); -webkit-backdrop-filter: saturate(200%) blur(28px);
+    border: .5px solid var(--border); border-radius: 18px; padding: 6px;
+    box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .95);
+    display: none; grid-template-columns: repeat(2, 1fr); gap: 4px; width: 224px;
+    animation: popUp .2s var(--spring);
+  }
+  .elem-popover.show { display: grid; }
+  @keyframes popUp { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .elem-opt {
+    border: 0; background: transparent; border-radius: 13px; padding: 10px 8px;
+    color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 7px; text-align: left;
+    transition: background .14s, transform .14s var(--spring);
+  }
+  .elem-opt:active { background: var(--fill); transform: scale(.95); }
+  .elem-opt.on { background: var(--primary-soft); color: var(--primary); }
+  .elem-ico {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    background: var(--fill); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .elem-opt.on .elem-ico { background: var(--primary); color: #fff; }
+
+  /* 空间地标元素（门 / 窗 / 通道标识） */
+  .item.landmark {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    border-radius: 10px; cursor: move; font-size: 12px; font-weight: 600;
+    user-select: none; transition: box-shadow .16s, border-color .16s;
+  }
+  .item.landmark.kind-door {
+    background: rgba(255, 255, 255, .94); color: #6e6e73;
+    border: 1.5px solid rgba(110, 110, 115, .36);
+    box-shadow: var(--shadow-sm);
+  }
+  .item.landmark.kind-window {
+    background: linear-gradient(180deg, rgba(224, 242, 254, .92), rgba(186, 230, 253, .88));
+    color: #0369a1; border: 1.5px solid rgba(14, 165, 233, .45);
+  }
+  .item.landmark.kind-zone {
+    background: rgba(242, 242, 247, .88); color: var(--text-2);
+    border: 1.5px dashed rgba(142, 142, 147, .5);
+  }
+  .item.landmark.selected, .item.landmark.multi-selected {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, .20);
   }
 
-  /* 实验台 / 多选 悬浮玻璃操作条 */
+  /* 座位语义缩放副标（LOD：缩放 >= 72% 平滑浮出） + 弹入动画 */
+  .item.seat.pop-in, .item.bench.pop-in, .item.landmark.pop-in { animation: itemPop .24s var(--spring); }
+  @keyframes itemPop { from { opacity: 0; transform: scale(.65); } to { opacity: 1; transform: scale(1); } }
+  .seat-sub {
+    position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%);
+    white-space: nowrap; font-size: 10.5px; font-weight: 600; color: var(--text-2);
+    background: rgba(255, 255, 255, .88); padding: 1px 6px; border-radius: 999px;
+    border: .5px solid var(--border); box-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+    pointer-events: none; opacity: 0; transition: opacity .18s ease;
+  }
+  .seat-sub.due { color: #b25e00; background: rgba(255, 248, 235, .95); border-color: rgba(255, 149, 0, .35); }
+  #canvas.lod-detail .seat-sub { opacity: 1; }
+  .item.seat.dimmed .seat-sub { opacity: 0 !important; }
+  .item.seat.due-ring { box-shadow: 0 0 0 2.5px rgba(255, 149, 0, .55), 0 4px 12px rgba(0, 0, 0, .14); }
+
+  /* iOS 长按快捷菜单（Context Menu） */
+  #ctxOverlay {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, .14); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+    z-index: 42; display: none;
+  }
+  #ctxOverlay.show { display: block; }
+  #ctxMenu {
+    position: fixed; min-width: 196px; max-width: 240px;
+    background: rgba(255, 255, 255, .95); backdrop-filter: saturate(200%) blur(28px); -webkit-backdrop-filter: saturate(200%) blur(28px);
+    border-radius: 16px; border: .5px solid var(--border);
+    box-shadow: var(--shadow-lg), 0 0 0 .5px rgba(0, 0, 0, .05);
+    overflow: hidden; animation: ctxPop .18s var(--spring);
+  }
+  @keyframes ctxPop { from { opacity: 0; transform: scale(.88); } to { opacity: 1; transform: scale(1); } }
+  .ctx-head {
+    padding: 10px 14px 8px; font-size: 12px; font-weight: 600; color: var(--text-2);
+    border-bottom: .5px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ctx-item {
+    width: 100%; border: 0; background: transparent; padding: 11px 14px;
+    font-size: 14.5px; font-weight: 500; color: var(--text); text-align: left;
+    cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .ctx-item + .ctx-item { border-top: .5px solid var(--border); }
+  .ctx-item:active { background: var(--fill); }
+  .ctx-item.accent { color: var(--primary); font-weight: 600; }
+  .ctx-item.danger { color: var(--nontarget); }
+  .ctx-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+  /* 实验台 / 地标 / 多选 悬浮玻璃操作条 */
   .bench-bar {
     position: absolute; left: 50%; bottom: calc(82px + var(--safe-b)); transform: translateX(-50%);
     z-index: 8; background: var(--glass-strong); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -353,24 +554,6 @@
   .bench-bar button.del { color: var(--nontarget-text); }
   .bench-bar .sep { width: .5px; height: 15px; background: var(--border-strong); flex: none; }
 
-  /* 底部悬浮液态玻璃 Dock（Apple Freeform 风格） */
-  .bottom-dock {
-    position: absolute; left: 12px; right: 12px; bottom: calc(12px + var(--safe-b)); z-index: 7;
-    background: var(--glass-strong); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px);
-    border: .5px solid var(--border); border-radius: 22px;
-    padding: 5px; box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .9);
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
-  }
-  .dock-btn {
-    border: 0; background: transparent; border-radius: 17px; padding: 7px 4px;
-    color: var(--text-2); font-size: 11px; font-weight: 600; cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    transition: background .18s var(--spring), color .18s, transform .16s var(--spring);
-  }
-  .dock-btn:active { transform: scale(.91); }
-  .dock-btn.on { background: var(--primary-soft); color: var(--primary); }
-  .dock-btn.on[data-tool="delete"] { background: var(--nontarget-soft); color: var(--nontarget); }
-
   /* 画布元素：实验台 & 座位 */
   .item { position: absolute; touch-action: none; }
   .item.dimmed { opacity: .18; filter: grayscale(.3); }
@@ -385,9 +568,6 @@
   }
   .item.bench.selected, .item.bench.multi-selected {
     border-color: var(--primary); box-shadow: 0 0 0 3.5px rgba(0, 122, 255, .20), 0 6px 18px rgba(0, 122, 255, .14);
-  }
-  .item.seat.multi-selected {
-    box-shadow: 0 0 0 3.5px var(--primary), 0 6px 16px rgba(0, 122, 255, .26);
   }
   .item.bench.resizing { border-style: dashed; opacity: .85; }
   .resize-handle {
@@ -408,7 +588,7 @@
     font-size: 14.5px; font-weight: 600; letter-spacing: -.01em; color: #fff;
     border: 2.5px solid #fff;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .08);
-    cursor: pointer; transition: transform .18s var(--spring), box-shadow .18s, opacity .18s;
+    cursor: pointer; transition: transform .18s var(--spring), box-shadow .18s, opacity .18s, background .16s, border-color .16s;
   }
   .item.seat.dragging { transform: scale(1.12); box-shadow: 0 12px 28px rgba(0, 0, 0, .22), 0 2px 6px rgba(0, 0, 0, .1); z-index: 5; }
   .item.seat.vacant {
@@ -419,6 +599,16 @@
   .item.seat.target { background: radial-gradient(circle at 32% 28%, #47da6c, #24b34a); }
   .item.seat.nontarget { background: radial-gradient(circle at 32% 28%, #ff5a50, #e0281e); }
   .item.seat.unknown { background: radial-gradient(circle at 32% 28%, #9c9ca2, #76767c); }
+  .item.seat.multi-selected {
+    box-shadow: 0 0 0 3.5px var(--primary), 0 6px 16px rgba(0, 122, 255, .28);
+    transform: scale(1.06);
+  }
+  .item.seat.vacant.multi-selected {
+    background: rgba(0, 122, 255, .12);
+    color: var(--primary);
+    border: 2px solid var(--primary);
+    box-shadow: 0 0 0 3.5px rgba(0, 122, 255, .26), 0 4px 12px rgba(0, 122, 255, .16);
+  }
   .item.seat.pulse { animation: seatPulse 1.4s ease-out 2; }
   @keyframes seatPulse {
     0% { box-shadow: 0 0 0 0 rgba(0, 122, 255, .55), 0 4px 12px rgba(0, 0, 0, .14); }
@@ -462,6 +652,13 @@
     background: var(--guide); color: #fff; font-size: 10.5px; font-weight: 700;
     padding: 1px 6px; border-radius: 999px; white-space: nowrap; line-height: 1.35;
     box-shadow: 0 2px 6px rgba(255, 45, 85, .3);
+  }
+  .eq-seg.info { opacity: .88; }
+  .eq-seg.info.h, .eq-seg.info.h::before, .eq-seg.info.h::after,
+  .eq-seg.info.v, .eq-seg.info.v::before, .eq-seg.info.v::after { background: var(--primary); }
+  .eq-seg.info .eq-badge {
+    background: rgba(0, 122, 255, .92);
+    box-shadow: 0 2px 6px rgba(0, 122, 255, .24);
   }
   .snap-readout {
     position: absolute; left: 12px; bottom: calc(84px + var(--safe-b)); z-index: 9; pointer-events: none;
@@ -725,33 +922,44 @@
     display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-md);
   }
 
-  /* Apple 灵动轻提示胶囊 */
+  /* Apple 灵动轻提示胶囊（支持内嵌「撤销」按钮） */
   #toast {
-    position: fixed; left: 50%; top: 64px; transform: translate(-50%, -12px) scale(.96);
+    position: fixed; left: 50%; top: 62px; transform: translate(-50%, -12px) scale(.96);
     z-index: 60; background: var(--glass-strong); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px);
     color: var(--text); border: .5px solid var(--border);
-    padding: 9px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
     opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .24s var(--spring);
     box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .9);
-    max-width: calc(100% - 32px); text-align: center;
+    max-width: calc(100% - 32px); display: inline-flex; align-items: center; gap: 10px;
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #toast.has-act { pointer-events: auto; padding-right: 10px; }
+  #toast .toast-act {
+    border: 0; background: var(--primary-soft); color: var(--primary);
+    font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  }
+  #toast .toast-act:active { opacity: .7; }
 </style>
 </head>
 <body>
 <div id="app">
-  <header>
+  <header id="appHeader">
     <button class="icon-btn hidden" id="back" aria-label="返回"></button>
     <div class="head-title">
       <h1 id="title">座位拜访地图</h1>
       <div class="head-sub" id="headSub"></div>
     </div>
-    <button class="pill-btn" id="backupBtn" aria-label="数据备份"></button>
+    <div class="head-right">
+      <button class="icon-btn primary-circle" id="addTopBtn" aria-label="新建" style="display:none"></button>
+      <button class="pill-btn" id="pngBtn" aria-label="导出平面图" style="display:none"></button>
+      <button class="pill-btn" id="backupBtn" aria-label="数据备份"></button>
+    </div>
     <input type="file" id="import" accept=".json,application/json" hidden>
   </header>
   <main id="main"></main>
 </div>
 <div id="overlay"><div id="sheet"></div></div>
+<div id="ctxOverlay"><div id="ctxMenu"></div></div>
 <div id="dialogOverlay"><div class="dialog-box" id="dialogBox"></div></div>
 <div id="viewer">
   <button class="vclose" id="viewerClose" aria-label="关闭">✕</button>
@@ -797,21 +1005,49 @@ const ICONS = {
   distV: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="4" y1="4" x2="20" y2="4"/><line x1="4" y1="20" x2="20" y2="20"/><rect x="7" y="9.5" width="10" height="5" rx="1"/></svg>',
   addStep: '<svg class="ico sm" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="13" cy="12" r="2.5"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
   undo: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>',
-  redo: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>'
+  redo: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>',
+  layers: '<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><line x1="17" y1="14" x2="17" y2="20"/><line x1="14" y1="17" x2="20" y2="17"/></svg>',
+  door: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 20V5h9v15"/><circle cx="13.5" cy="12.5" r="1"/></svg>',
+  win: '<svg class="ico sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+  tag: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg>',
+  image: '<svg class="ico sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
+  check: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>'
 };
 
 const haptic = (ms = 6) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
 $('#back').innerHTML = ICONS.back;
+$('#addTopBtn').innerHTML = ICONS.plus;
+$('#pngBtn').innerHTML = ICONS.image + '<span>导图</span>';
 $('#backupBtn').innerHTML = ICONS.backup + '<span>备份</span>';
 
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, action) {
   const el = $('#toast');
-  el.textContent = msg;
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button class="toast-act" type="button">${esc(action.label)}</button>` : ''}`;
+  el.classList.toggle('has-act', !!action);
+  if (action) {
+    el.querySelector('.toast-act').onclick = () => {
+      el.classList.remove('show');
+      clearTimeout(toastTimer);
+      action.fn();
+    };
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 4200 : 2200);
+}
+
+function visitAgeInfo(c) {
+  if (!c) return { days: null, text: '', due: false };
+  let latest = '';
+  (c.visits || []).forEach(v => { if (v.date && v.date > latest) latest = v.date; });
+  if (!latest) return { days: null, text: c.target === 'target' ? '待首访' : '', due: c.target === 'target' };
+  const t0 = new Date(today() + 'T00:00:00').getTime();
+  const t1 = new Date(latest + 'T00:00:00').getTime();
+  const days = Math.max(0, Math.round((t0 - t1) / 86400000));
+  const text = days === 0 ? '今天' : (days === 1 ? '昨天' : days + '天前');
+  return { days, text, due: c.target === 'target' && days >= 14 };
 }
 
 function uiConfirm(message, title = '确认操作', okText = '确定', danger = true) {
@@ -865,6 +1101,8 @@ function demo() {
       labs: [{
         id: uid(), name: '302 分子实验室', coord: 'px',
         items: [
+          { id: uid(), type: 'landmark', kind: 'door', label: '入口门', x: -34, y: 300, w: 68, h: 42 },
+          { id: uid(), type: 'landmark', kind: 'window', label: '南向窗', x: 586, y: 240, w: 30, h: 180 },
           { id: uid(), type: 'bench', label: '1号染色实验台', x: 64, y: 192, w: 320, h: 96 },
           { id: uid(), type: 'bench', label: '2号通用实验台', x: 64, y: 444, w: 320, h: 96 },
           { id: uid(), type: 'bench', label: '靠窗切片台', x: 460, y: 150, w: 100, h: 390 },
@@ -985,6 +1223,7 @@ function labStats(lab) {
   let target = 0, nontarget = 0, unknown = 0, vacant = 0, benches = 0, latest = '';
   lab.items.forEach(it => {
     if (it.type === 'bench') { benches++; return; }
+    if (it.type !== 'seat') return;
     const c = it.clientId && lab.clients[it.clientId];
     if (!c) { vacant++; return; }
     if (c.target === 'target') target++;
@@ -1006,18 +1245,57 @@ function unitStats(unit) {
   return s;
 }
 
-/* ---------- 主视图路由 ---------- */
-function render() {
+/* ---------- 主视图路由（含 Apple 轻推入转场） ---------- */
+function render(navDir) {
   const u = curUnit(), l = curLab();
   if (state.view === 'labs' && !u) state.view = 'units';
   if (state.view === 'map' && !l) state.view = 'labs';
   const main = $('#main');
   main.classList.toggle('map-mode', state.view === 'map');
+  main.classList.remove('push-in', 'pop-in');
+  if (navDir === 'push' || navDir === 'pop') {
+    void main.offsetWidth;
+    main.classList.add(navDir === 'push' ? 'push-in' : 'pop-in');
+  }
   if (state.view === 'map') return renderMap();
 
   $('#back').classList.toggle('hidden', state.view === 'units');
+  $('#addTopBtn').style.display = '';
+  $('#pngBtn').style.display = 'none';
+  $('#backupBtn').style.display = '';
+  $('#appHeader').classList.add('large-top');
+  $('#appHeader').classList.remove('scrolled');
+  main.scrollTop = 0;
+
   if (state.view === 'units') renderUnits();
   else if (state.view === 'labs') renderLabs();
+}
+
+$('#main').addEventListener('scroll', () => {
+  const hdr = $('#appHeader');
+  if (hdr.classList.contains('large-top')) {
+    hdr.classList.toggle('scrolled', $('#main').scrollTop > 28);
+  }
+}, { passive: true });
+
+function collectFollowups() {
+  const list = [];
+  db.units.forEach(u => u.labs.forEach(l => {
+    l.items.forEach(it => {
+      if (it.type !== 'seat' || !it.clientId) return;
+      const c = l.clients[it.clientId];
+      if (!c || c.target !== 'target') return;
+      const age = visitAgeInfo(c);
+      list.push({ unit: u, lab: l, seat: it, client: c, age });
+    });
+  }));
+  // 优先展示从未拜访或间隔天数最久的目标客户
+  list.sort((a, b) => {
+    const da = a.age.days == null ? 9999 : a.age.days;
+    const db2 = b.age.days == null ? 9999 : b.age.days;
+    return db2 - da;
+  });
+  return list.slice(0, 8);
 }
 
 function renderUnits() {
@@ -1034,7 +1312,6 @@ function renderUnits() {
     totalClients += s.target + s.nontarget + s.unknown;
   });
 
-  // 检索单位与客户
   const matchedUnits = db.units.filter(u =>
     !q || u.name.toLowerCase().includes(q) || (u.note || '').toLowerCase().includes(q) ||
     u.labs.some(l => l.name.toLowerCase().includes(q))
@@ -1050,8 +1327,12 @@ function renderUnits() {
       });
     }));
   }
+  const followups = !q ? collectFollowups() : [];
 
   main.innerHTML = `
+    <div class="large-title-wrap">
+      <h2 class="large-title">座位拜访地图</h2>
+    </div>
     <div class="search-wrap">
       ${ICONS.search}
       <input id="qInput" value="${esc(state.query)}" placeholder="搜索单位、实验室、客户姓名或课题组">
@@ -1062,7 +1343,20 @@ function renderUnits() {
         <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalLabs} 实验室</div></div>
         <div class="stat-box"><div class="num green">${totalTargets}</div><div class="lbl">目标客户</div></div>
         <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
-      </div>` : ''}
+      </div>
+      ${followups.length ? `
+        <div class="sec-bar"><span>待跟进目标（${followups.length}）</span></div>
+        <div class="followup-rail">
+          ${followups.map(f => `
+            <div class="followup-card" data-u="${f.unit.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
+              <div class="followup-top">
+                <div class="followup-dot">${esc(f.client.name ? f.client.name.slice(-2) : '?')}</div>
+                <div class="followup-name">${esc(f.client.name || '未命名')}</div>
+              </div>
+              <div class="followup-meta">${esc(f.lab.name)}${f.client.group ? ' · ' + esc(f.client.group) : ''}</div>
+              <span class="followup-tag ${f.age.due ? 'due' : ''}">${f.age.due ? '建议回访 · ' : ''}${esc(f.age.text || '目标')}</span>
+            </div>`).join('')}
+        </div>` : ''}` : ''}
     ${q && matchedClients.length ? `
       <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
       <div class="card-list">
@@ -1077,13 +1371,14 @@ function renderUnits() {
       </div>` : ''}
     <div class="sec-bar">
       <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位'}</span>
+      ${!q ? `<button class="text-action" id="addUnitInline">${ICONS.plus}新建单位</button>` : ''}
     </div>
     <div class="card-list">
       ${matchedUnits.map(x => {
         const s = unitStats(x);
         return `
         <div class="card unit-card" data-id="${x.id}">
-          <div class="card-ico">${ICONS.building}</div>
+          <div class="card-ico ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.building}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
             <div class="sub">${x.labs.length} 个实验室${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
@@ -1098,17 +1393,9 @@ function renderUnits() {
             <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
           </div>
         </div>`;
-      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位，下方新建一个开始记录'}</div>`}
+      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位，点右上角「+」新建一个'}</div>`}
     </div>
-    ${!q ? `
-      <div class="add-box">
-        <div class="add-row">
-          <input id="newUnit" placeholder="新增单位，如：XX大学 生命科学学院">
-          <button class="btn" id="addUnit">${ICONS.plus}添加</button>
-        </div>
-        <input class="add-note" id="newUnitNote" placeholder="备注（选填），如：3楼病理科、门口需登记">
-      </div>
-      <div class="hint">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
+    ${!q ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
 
   const qInput = $('#qInput');
   qInput.oninput = e => {
@@ -1119,17 +1406,20 @@ function renderUnits() {
   };
   $('#qClear').onclick = () => { state.query = ''; renderUnits(); $('#qInput').focus(); };
 
-  main.querySelectorAll('.hit-client').forEach(el => el.onclick = () => {
+  const jumpToSeat = el => {
+    haptic(5);
     state.unitId = el.dataset.u;
     state.labId = el.dataset.l;
     state.highlightSeatId = el.dataset.s;
     state.tool = 'select'; state.filter = 'all'; state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true;
     state.view = 'map';
-    render();
-  });
+    render('push');
+  };
+  main.querySelectorAll('.hit-client, .followup-card').forEach(el => el.onclick = () => jumpToSeat(el));
   main.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
     if (e.target.closest('.card-actions')) return;
-    state.unitId = el.dataset.id; state.view = 'labs'; render();
+    haptic(5);
+    state.unitId = el.dataset.id; state.view = 'labs'; render('push');
   });
   main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
     e.stopPropagation();
@@ -1142,16 +1432,135 @@ function renderUnits() {
       db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
     }
   });
-  if ($('#addUnit')) {
-    const doAdd = () => {
-      const v = $('#newUnit').value.trim(); if (!v) { $('#newUnit').focus(); return; }
-      const note = $('#newUnitNote').value.trim();
-      db.units.push({ id: uid(), name: v, note, labs: [] }); save(); render(); toast('已添加单位');
+  if ($('#addUnitInline')) $('#addUnitInline').onclick = openNewUnitSheet;
+}
+
+function compressSquareIcon(file, cb) {
+  const r = new FileReader();
+  r.onerror = () => cb(null);
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+      const cv = document.createElement('canvas');
+      cv.width = 192; cv.height = 192;
+      cv.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, 192, 192);
+      cb(cv.toDataURL('image/jpeg', 0.82));
     };
-    $('#addUnit').onclick = doAdd;
-    $('#newUnit').onkeydown = e => { if (e.key === 'Enter') doAdd(); };
-    $('#newUnitNote').onkeydown = e => { if (e.key === 'Enter') doAdd(); };
-  }
+    img.onerror = () => cb(null);
+    img.src = r.result;
+  };
+  r.readAsDataURL(file);
+}
+
+function renderIconPickerHtml(icon, isLab) {
+  const defSvg = isLab ? ICONS.flask : ICONS.building;
+  return `
+    <div class="icon-picker">
+      <label class="icon-preview ${isLab ? 'lab' : ''}" id="iconPreview" title="点击更换图片">
+        ${icon ? `<img src="${icon}" alt="">` : defSvg}
+        <input type="file" id="iconFile" accept="image/*" hidden>
+      </label>
+      <div class="icon-picker-btns">
+        <label class="icon-pick-btn">${ICONS.camera}<span>${icon ? '更换图标图片' : '添加图标图片'}</span><input type="file" id="iconFile2" accept="image/*" hidden></label>
+        <button type="button" class="icon-clear-btn" id="iconClear" style="${icon ? '' : 'display:none'}">恢复默认</button>
+      </div>
+    </div>`;
+}
+
+function bindIconPicker(isLab, initIcon, onChange) {
+  const defSvg = isLab ? ICONS.flask : ICONS.building;
+  let cur = initIcon || '';
+  const update = val => {
+    cur = val || '';
+    onChange(cur);
+    const prev = $('#iconPreview');
+    const lbl = prev.parentElement.querySelector('.icon-pick-btn span');
+    const clr = $('#iconClear');
+    const oldImg = prev.querySelector('img'), oldSvg = prev.querySelector('svg');
+    if (oldImg) oldImg.remove();
+    if (oldSvg) oldSvg.remove();
+    if (cur) {
+      const im = document.createElement('img'); im.src = cur; im.alt = '';
+      prev.insertBefore(im, prev.firstChild);
+      if (lbl) lbl.textContent = '更换图标图片';
+      if (clr) clr.style.display = '';
+    } else {
+      prev.insertAdjacentHTML('afterbegin', defSvg);
+      if (lbl) lbl.textContent = '添加图标图片';
+      if (clr) clr.style.display = 'none';
+    }
+  };
+  const onPick = e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    compressSquareIcon(f, data => {
+      if (data) { update(data); haptic(5); } else toast('图片读取失败');
+    });
+    e.target.value = '';
+  };
+  $('#iconFile').onchange = onPick;
+  $('#iconFile2').onchange = onPick;
+  $('#iconClear').onclick = () => { update(''); haptic(5); };
+}
+
+function openNewUnitSheet() {
+  let iconData = '';
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>新建拜访单位</h2>
+      <button class="sheet-done" id="createUnitBtn">添加</button>
+    </div>
+    ${renderIconPickerHtml('', false)}
+    <div class="sheet-card">
+      <div class="field"><label>单位名称</label><input id="nuName" placeholder="如：XX大学 生命科学学院"></div>
+      <div class="field"><label>备注（选填）</label><input id="nuNote" placeholder="如：3楼病理科、门口需登记"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  bindIconPicker(false, '', v => { iconData = v; });
+  const doCreate = () => {
+    const n = $('#nuName').value.trim(); if (!n) { $('#nuName').focus(); return; }
+    db.units.push({ id: uid(), name: n, note: $('#nuNote').value.trim(), icon: iconData || undefined, labs: [] });
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加单位'); }
+  };
+  $('#createUnitBtn').onclick = doCreate;
+  $('#nuName').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
+  $('#nuNote').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
+  setTimeout(() => $('#nuName').focus(), 80);
+}
+
+function openNewLabSheet() {
+  const u = curUnit(); if (!u) return;
+  let iconData = '';
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>新建实验室 / 自习室</h2>
+      <button class="sheet-done" id="createLabBtn">进入画布</button>
+    </div>
+    ${renderIconPickerHtml('', true)}
+    <div class="sheet-card">
+      <div class="field"><label>房间名称</label><input id="nlName" placeholder="如：302 分子实验室"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  bindIconPicker(true, '', v => { iconData = v; });
+  const doCreate = () => {
+    const v = $('#nlName').value.trim(); if (!v) { $('#nlName').focus(); return; }
+    const lab = { id: uid(), name: v, icon: iconData || undefined, coord: 'px', items: [], clients: {} };
+    u.labs.push(lab);
+    if (save()) {
+      closeSimpleSheet();
+      state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
+      state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true; state.view = 'map';
+      render('push'); haptic(6); toast('已进入无限画布，点「+座位」或「+元素」开始布局');
+    }
+  };
+  $('#createLabBtn').onclick = doCreate;
+  $('#nlName').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
+  setTimeout(() => $('#nlName').focus(), 80);
 }
 
 function renderLabs() {
@@ -1161,16 +1570,28 @@ function renderLabs() {
   const main = $('#main');
 
   main.innerHTML = `
+    <div class="large-title-wrap">
+      <div class="large-title-row">
+        ${u.icon ? `<div class="large-ico"><img src="${u.icon}" alt=""></div>` : ''}
+        <div style="min-width:0;flex:1">
+          <h2 class="large-title">${esc(u.name)}</h2>
+          <div class="large-sub">${u.note ? esc(u.note) + ' · ' : ''}${u.labs.length} 个实验室</div>
+        </div>
+      </div>
+    </div>
     <div class="sec-bar">
-      <span>实验室 / 自习室（${u.labs.length}）</span>
-      <button class="text-action" id="editUnitInline">${ICONS.edit}编辑单位</button>
+      <span>实验室 / 自习室</span>
+      <div style="display:flex;gap:12px">
+        <button class="text-action" id="editUnitInline">${ICONS.edit}编辑单位</button>
+        <button class="text-action" id="addLabInline">${ICONS.plus}新建</button>
+      </div>
     </div>
     <div class="card-list">
       ${u.labs.map(x => {
         const s = labStats(x);
         return `
         <div class="card lab-card" data-id="${x.id}">
-          <div class="card-ico lab">${ICONS.flask}</div>
+          <div class="card-ico lab ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.flask}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
             <div class="sub">${s.benches} 张实验台 · ${s.seats} 个座位${s.latest ? ' · 近访 ' + s.latest : ''}</div>
@@ -1182,31 +1603,25 @@ function renderLabs() {
             </div>
           </div>
           <div class="card-actions">
-            <button class="card-act" data-rename="${x.id}" title="重命名">${ICONS.edit}</button>
+            <button class="card-act" data-rename="${x.id}" title="编辑名称与图标">${ICONS.edit}</button>
             <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
           </div>
         </div>`;
-      }).join('') || '<div class="empty">还没有实验室，下方添加一个后即可画座位图</div>'}
-    </div>
-    <div class="add-box">
-      <div class="add-row">
-        <input id="newLab" placeholder="实验室 / 自习室名称，如：302 分子实验室">
-        <button class="btn" id="addLab">${ICONS.plus}添加</button>
-      </div>
+      }).join('') || '<div class="empty">还没有实验室，点右上角「+」新建后即可画座位图</div>'}
     </div>`;
 
   $('#editUnitInline').onclick = () => openUnitEditor(u.id);
+  $('#addLabInline').onclick = openNewLabSheet;
   main.querySelectorAll('.lab-card').forEach(el => el.onclick = e => {
     if (e.target.closest('.card-actions')) return;
+    haptic(5);
     state.labId = el.dataset.id; state.tool = 'select'; state.filter = 'all';
     state.selectedBenchId = null; state.selectedIds.clear(); state.highlightSeatId = null; state.needsFit = true;
-    state.view = 'map'; render();
+    state.view = 'map'; render('push');
   });
-  main.querySelectorAll('[data-rename]').forEach(el => el.onclick = async e => {
+  main.querySelectorAll('[data-rename]').forEach(el => el.onclick = e => {
     e.stopPropagation();
-    const lab = u.labs.find(x => x.id === el.dataset.rename);
-    const nv = await uiPrompt('修改实验室名称', lab.name, '输入实验室名称');
-    if (nv && nv.trim()) { lab.name = nv.trim(); save(); render(); toast('已更新名称'); }
+    openLabEditor(el.dataset.rename);
   });
   main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
     e.stopPropagation();
@@ -1215,20 +1630,11 @@ function renderLabs() {
       u.labs = u.labs.filter(x => x.id !== lab.id); save(); render(); toast('已删除实验室');
     }
   });
-  const doAddLab = () => {
-    const v = $('#newLab').value.trim(); if (!v) { $('#newLab').focus(); return; }
-    const lab = { id: uid(), name: v, coord: 'px', items: [], clients: {} };
-    u.labs.push(lab); save();
-    state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
-    state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true; state.view = 'map';
-    render(); toast('已进入无限画布，可开始摆放');
-  };
-  $('#addLab').onclick = doAddLab;
-  $('#newLab').onkeydown = e => { if (e.key === 'Enter') doAddLab(); };
 }
 
 function openUnitEditor(unitId) {
   const unit = db.units.find(x => x.id === unitId); if (!unit) return;
+  let iconData = unit.icon || '';
   const sheet = $('#sheet');
   sheet.innerHTML = `
     <div class="sheet-handle"></div>
@@ -1236,70 +1642,108 @@ function openUnitEditor(unitId) {
       <h2>编辑单位</h2>
       <button class="sheet-done" id="saveUnitBtn">保存</button>
     </div>
+    ${renderIconPickerHtml(iconData, false)}
     <div class="sheet-card">
       <div class="field"><label>单位名称</label><input id="uName" value="${esc(unit.name)}"></div>
       <div class="field"><label>单位备注</label><input id="uNote" value="${esc(unit.note || '')}" placeholder="如：3楼病理科、西门进"></div>
     </div>`;
   $('#overlay').classList.add('show');
+  bindIconPicker(false, iconData, v => { iconData = v; });
   $('#saveUnitBtn').onclick = () => {
     const n = $('#uName').value.trim(); if (!n) { $('#uName').focus(); return; }
     unit.name = n; unit.note = $('#uNote').value.trim();
-    save(); closeSimpleSheet(); render(); toast('已保存单位信息');
+    if (iconData) unit.icon = iconData; else delete unit.icon;
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存单位信息'); }
   };
   setTimeout(() => $('#uName').focus(), 80);
+}
+
+function openLabEditor(labId) {
+  const u = curUnit();
+  const lab = u && u.labs.find(x => x.id === labId); if (!lab) return;
+  let iconData = lab.icon || '';
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>编辑实验室</h2>
+      <button class="sheet-done" id="saveLabBtn">保存</button>
+    </div>
+    ${renderIconPickerHtml(iconData, true)}
+    <div class="sheet-card">
+      <div class="field"><label>实验室名称</label><input id="lName" value="${esc(lab.name)}" placeholder="如：302 分子实验室"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  bindIconPicker(true, iconData, v => { iconData = v; });
+  $('#saveLabBtn').onclick = () => {
+    const n = $('#lName').value.trim(); if (!n) { $('#lName').focus(); return; }
+    lab.name = n;
+    if (iconData) lab.icon = iconData; else delete lab.icon;
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存实验室信息'); }
+  };
+  setTimeout(() => $('#lName').focus(), 80);
 }
 
 /* ---------- 无限画布座位图工作区 ---------- */
 function renderMap() {
   const lab = curLab(), u = curUnit();
   const s = labStats(lab);
+  $('#appHeader').classList.remove('large-top', 'scrolled');
   $('#back').classList.remove('hidden');
+  $('#addTopBtn').style.display = 'none';
+  $('#pngBtn').style.display = '';
+  $('#backupBtn').style.display = '';
   $('#title').textContent = lab.name;
   $('#headSub').textContent = `${u.name} · 目标 ${s.target} · 非目标 ${s.nontarget} · 座位 ${s.seats}`;
 
   const main = $('#main');
+  const elemTools = new Set(['bench', 'door', 'window', 'zone']);
+  const elemNames = { bench: '实验台', door: '房门', window: '窗户', zone: '标识' };
   const tips = {
-    select: '点座位编辑客户 · 按住拖动摆放 · 空白处拖动画布',
-    box: '框选或点选多个元素 · 可整组移动 / 等距分布 / 续排',
-    seat: '点任意位置放置座位，随后填写客户信息',
+    select: '',
+    box: '框选或点选多项 · 整组移动 / 等距 / 续排',
+    seat: '连续点空白放空位 · 点已有座位编辑资料',
     bench: '轻点生成实验台，或按住拖出自定义尺寸',
-    delete: '删除模式：轻点任意座位或实验台即可移除'
+    door: '轻点画布放置「房门」地标，用于定位朝向',
+    window: '轻点画布放置「窗户」地标，支持拉伸与旋转',
+    zone: '轻点画布放置区域标识（如走廊、染色区）'
   };
 
   main.innerHTML = `
-    <div id="canvas" class="${state.tool === 'delete' ? 'delete-mode' : ''}">
+    <div id="canvas">
       <div id="world"></div>
-      <div class="canvas-empty-hint" id="emptyHint" style="display:none">无限画布，可任意缩放平移<br>点下方「座位」或「实验台」开始摆放</div>
+      <div class="canvas-empty-hint" id="emptyHint" style="display:none">无限画布，可双指缩放与拖动<br>点下方「座位」或「+元素」开始布局</div>
       <div class="map-filter-bar">
         <button class="filter-chip ${state.filter === 'all' ? 'on' : ''}" data-f="all">全部 ${s.seats}</button>
         <button class="filter-chip ${state.filter === 'target' ? 'on' : ''}" data-f="target"><i class="dot" style="background:var(--target)"></i>目标 ${s.target}</button>
         <button class="filter-chip ${state.filter === 'nontarget' ? 'on' : ''}" data-f="nontarget"><i class="dot" style="background:var(--nontarget)"></i>非目标 ${s.nontarget}</button>
         <button class="filter-chip ${state.filter === 'unknown' ? 'on' : ''}" data-f="unknown"><i class="dot" style="background:var(--unknown)"></i>待定 ${s.unknown}</button>
-        <button class="filter-chip ${state.filter === 'vacant' ? 'on' : ''}" data-f="vacant"><i class="dot vacant"></i>空位 ${s.vacant}</button>
+        <button class="filter-chip ${state.filter === 'vacant' ? 'on' : ''}" data-f="vacant"><i class="dot vacant"></i>空 ${s.vacant}</button>
       </div>
-      ${state.tool !== 'select' ? `<div class="mode-banner ${state.tool === 'delete' ? 'danger' : ''}" id="modeBanner">${tips[state.tool]}</div>` : ''}
+      ${state.tool !== 'select' ? `<div class="mode-banner" id="modeBanner">${tips[state.tool] || ''}</div>` : ''}
       <div class="map-controls">
         <div class="ctrl-group">
           <button class="ctrl-btn" id="undoBtn" title="撤销" disabled>${ICONS.undo}</button>
           <button class="ctrl-btn" id="redoBtn" title="重做" disabled>${ICONS.redo}</button>
         </div>
-        <span class="zoom-pill" id="zoomPct">100%</span>
         <div class="ctrl-group">
-          <button class="ctrl-btn" id="zoomIn" title="放大">${ICONS.plus}</button>
-          <button class="ctrl-btn" id="zoomOut" title="缩小">${ICONS.minus}</button>
           <button class="ctrl-btn" id="zoomFit" title="适应全部元素">${ICONS.fit}</button>
-        </div>
-        <div class="ctrl-group">
           <button class="ctrl-btn ${state.snap ? 'on' : ''}" id="snapToggle" title="对齐与等距吸附">${ICONS.magnet}</button>
         </div>
+        <button class="zoom-pill" id="zoomPct" type="button" title="点击适应全图">100%</button>
       </div>
       <div id="benchBarHost"></div>
+      <div class="elem-popover" id="elemPopover">
+        <button class="elem-opt ${state.tool === 'bench' ? 'on' : ''}" data-elem="bench"><span class="elem-ico">${ICONS.bench}</span><span>实验台</span></button>
+        <button class="elem-opt ${state.tool === 'door' ? 'on' : ''}" data-elem="door"><span class="elem-ico">${ICONS.door}</span><span>房门</span></button>
+        <button class="elem-opt ${state.tool === 'window' ? 'on' : ''}" data-elem="window"><span class="elem-ico">${ICONS.win}</span><span>窗户</span></button>
+        <button class="elem-opt ${state.tool === 'zone' ? 'on' : ''}" data-elem="zone"><span class="elem-ico">${ICONS.tag}</span><span>标识</span></button>
+      </div>
       <div class="bottom-dock">
         <button class="dock-btn ${state.tool === 'select' ? 'on' : ''}" data-tool="select">${ICONS.cursor}<span>选择</span></button>
         <button class="dock-btn ${state.tool === 'box' ? 'on' : ''}" data-tool="box">${ICONS.marquee}<span>框选</span></button>
-        <button class="dock-btn ${state.tool === 'seat' ? 'on' : ''}" data-tool="seat">${ICONS.seat}<span>座位</span></button>
-        <button class="dock-btn ${state.tool === 'bench' ? 'on' : ''}" data-tool="bench">${ICONS.bench}<span>实验台</span></button>
-        <button class="dock-btn ${state.tool === 'delete' ? 'on' : ''}" data-tool="delete">${ICONS.trash}<span>删除</span></button>
+        <button class="dock-btn ${state.tool === 'seat' ? 'on' : ''}" data-tool="seat">${ICONS.seat}<span>+座位</span></button>
+        <button class="dock-btn ${elemTools.has(state.tool) ? 'on' : ''}" data-tool="elem" id="elemDockBtn">${ICONS.layers}<span>${elemTools.has(state.tool) ? elemNames[state.tool] : '+元素'}</span></button>
       </div>
     </div>`;
 
@@ -1308,7 +1752,12 @@ function renderMap() {
   const pan = state.zoom;
   let guideV = null, guideH = null, eqEls = [], readoutEl = null;
   let drag = null, groupDrag = null, marquee = null, benchDraw = null, resizing = null, panning = null, pinch = null;
+  let longPressTimer = null, popItemId = null;
   const pointers = new Map();
+
+  function cancelLongPress() {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  }
 
   function updateHeaderStats() {
     const st = labStats(curLab());
@@ -1318,7 +1767,7 @@ function renderMap() {
       const f = ch.dataset.f;
       if (f === 'all') ch.textContent = map.all;
       else {
-        const labels = { target: '目标', nontarget: '非目标', unknown: '待定', vacant: '空位' };
+        const labels = { target: '目标', nontarget: '非目标', unknown: '待定', vacant: '空' };
         ch.lastChild.textContent = labels[f] + ' ' + map[f];
       }
     });
@@ -1334,16 +1783,16 @@ function renderMap() {
       world.classList.remove('animating');
     }
     world.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${pan.s})`;
-    // 无限点阵随平移和缩放无缝铺满整个视口
     const rawStep = 28 * pan.s;
     const step = rawStep < 10 ? rawStep * 4 : (rawStep < 18 ? rawStep * 2 : rawStep);
     canvas.style.backgroundSize = `${step}px ${step}px`;
     canvas.style.backgroundPosition = `${((pan.x % step) + step) % step}px ${((pan.y % step) + step) % step}px`;
+    canvas.classList.toggle('lod-detail', pan.s >= 0.72);
     $('#zoomPct').textContent = Math.round(pan.s * 100) + '%';
   }
 
   function bboxOf(it) {
-    if (it.type === 'bench') return { x: it.x, y: it.y, w: it.w, h: it.h };
+    if (it.type === 'bench' || it.type === 'landmark') return { x: it.x, y: it.y, w: it.w, h: it.h };
     return { x: it.x - SEAT_R, y: it.y - SEAT_R, w: SEAT_R * 2, h: SEAT_R * 2 };
   }
 
@@ -1393,18 +1842,34 @@ function renderMap() {
     const eh = $('#emptyHint');
     if (eh) eh.style.display = lab.items.length ? 'none' : '';
 
+    const landmarks = lab.items.filter(i => i.type === 'landmark');
     const benches = lab.items.filter(i => i.type === 'bench');
     const seats = lab.items.filter(i => i.type === 'seat');
+
+    landmarks.forEach(it => {
+      const el = document.createElement('div');
+      const isSel = state.selectedBenchId === it.id && state.tool === 'select';
+      const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
+      el.className = 'item landmark kind-' + (it.kind || 'zone') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
+      el.dataset.id = it.id;
+      el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
+      el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
+      const ico = it.kind === 'door' ? ICONS.door : (it.kind === 'window' ? ICONS.win : '');
+      el.innerHTML = `${ico}<span>${esc(it.label || (it.kind === 'door' ? '门' : it.kind === 'window' ? '窗' : '通道'))}</span>`;
+      if (isSel) {
+        const h = document.createElement('div'); h.className = 'resize-handle'; h.dataset.resize = it.id; el.appendChild(h);
+      }
+      world.appendChild(el);
+    });
+
     benches.forEach(it => {
       const el = document.createElement('div');
       const isSel = state.selectedBenchId === it.id && state.tool === 'select';
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
-      el.className = 'item bench' + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '');
+      el.className = 'item bench' + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
-      el.style.left = it.x + 'px';
-      el.style.top = it.y + 'px';
-      el.style.width = it.w + 'px';
-      el.style.height = it.h + 'px';
+      el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
+      el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
       el.textContent = it.label || '实验台';
       if (isSel) {
         const h = document.createElement('div');
@@ -1414,13 +1879,15 @@ function renderMap() {
       }
       world.appendChild(el);
     });
+
     seats.forEach(it => {
       const el = document.createElement('div');
       const c = it.clientId && lab.clients[it.clientId];
       const status = c ? c.target : 'vacant';
       const dim = state.filter !== 'all' && state.filter !== status;
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
-      el.className = 'item seat ' + status + (dim ? ' dimmed' : '') + (isMulti ? ' multi-selected' : '') + (state.highlightSeatId === it.id ? ' pulse' : '');
+      const age = visitAgeInfo(c);
+      el.className = 'item seat ' + status + (dim ? ' dimmed' : '') + (isMulti ? ' multi-selected' : '') + (state.highlightSeatId === it.id ? ' pulse' : '') + (age.due && !dim ? ' due-ring' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
       el.style.left = it.x + 'px';
       el.style.top = it.y + 'px';
@@ -1434,8 +1901,21 @@ function renderMap() {
       if (hasMedia) {
         const md = document.createElement('span'); md.className = 'media-dot'; md.title = '含照片或语音'; el.appendChild(md);
       }
+      // 语义缩放副标（缩放 >= 72% 浮出课题组与距上次拜访天数）
+      if (c) {
+        const parts = [];
+        if (c.group) parts.push(c.group.length > 5 ? c.group.slice(0, 5) : c.group);
+        if (age.text) parts.push(age.text);
+        if (parts.length) {
+          const sub = document.createElement('span');
+          sub.className = 'seat-sub' + (age.due ? ' due' : '');
+          sub.textContent = parts.join(' · ');
+          el.appendChild(sub);
+        }
+      }
       world.appendChild(el);
     });
+    popItemId = null;
     renderActionBar();
     updateModeBanner();
   }
@@ -1484,13 +1964,13 @@ function renderMap() {
       return;
     }
 
-    // 单个实验台悬浮条
-    const it = state.selectedBenchId && state.tool === 'select' && lab.items.find(i => i.id === state.selectedBenchId && i.type === 'bench');
+    // 单个实验台或空间地标悬浮条
+    const it = state.selectedBenchId && state.tool === 'select' && lab.items.find(i => i.id === state.selectedBenchId && (i.type === 'bench' || i.type === 'landmark'));
     if (!it) { host.innerHTML = ''; return; }
+    const isBench = it.type === 'bench';
     host.innerHTML = `
       <div class="bench-bar">
-        <button class="accent" id="bSeats">${ICONS.rowSeats}排座</button>
-        <span class="sep"></span>
+        ${isBench ? `<button class="accent" id="bSeats">${ICONS.rowSeats}排座</button><span class="sep"></span>` : ''}
         <button id="bDup">${ICONS.copy}复制</button>
         <span class="sep"></span>
         <button id="bRename">${ICONS.edit}改名</button>
@@ -1499,31 +1979,35 @@ function renderMap() {
         <span class="sep"></span>
         <button class="del" id="bDelete">${ICONS.trash}删除</button>
       </div>`;
-    $('#bSeats').onclick = () => openBenchSeatSheet(it, () => { draw(); updateHeaderStats(); });
+    if (isBench) $('#bSeats').onclick = () => openBenchSeatSheet(it, () => { draw(); updateHeaderStats(); });
     $('#bDup').onclick = () => {
       pushHistory(lab);
-      const nb = { id: uid(), type: 'bench', label: it.label || '实验台', x: it.x + 28, y: it.y + 28, w: it.w, h: it.h };
-      lab.items.push(nb); state.selectedBenchId = nb.id;
-      save(); draw(); updateHeaderStats(); haptic(6); toast('已复制实验台');
+      const nb = isBench
+        ? { id: uid(), type: 'bench', label: it.label || '实验台', x: it.x + 28, y: it.y + 28, w: it.w, h: it.h }
+        : { id: uid(), type: 'landmark', kind: it.kind, label: it.label, x: it.x + 28, y: it.y + 28, w: it.w, h: it.h };
+      lab.items.push(nb); state.selectedBenchId = nb.id; popItemId = nb.id;
+      save(); draw(); updateHeaderStats(); haptic(6); toast(isBench ? '已复制实验台' : '已复制地标');
     };
     $('#bRename').onclick = async () => {
-      const nv = await uiPrompt('修改实验台名称', it.label || '实验台', '如：1号染色实验台');
-      if (nv !== null) { pushHistory(lab); it.label = nv.trim() || '实验台'; save(); draw(); }
+      const def = it.label || (isBench ? '实验台' : '地标');
+      const nv = await uiPrompt(isBench ? '修改实验台名称' : '修改地标名称', def, isBench ? '如：1号染色实验台' : '如：南门、走廊、冰箱区');
+      if (nv !== null) { pushHistory(lab); it.label = nv.trim() || def; save(); draw(); }
     };
     $('#bRotate').onclick = () => {
       pushHistory(lab);
       const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-      const nw = Math.max(48, it.h), nh = Math.max(36, it.w);
+      const nw = Math.max(28, it.h), nh = Math.max(28, it.w);
       it.w = nw; it.h = nh;
       it.x = Math.round(cx - nw / 2);
       it.y = Math.round(cy - nh / 2);
       save(); draw(); haptic(6);
     };
-    $('#bDelete').onclick = async () => {
-      if (await removeItem(curLab(), it.id)) {
-        state.selectedBenchId = null;
-        draw(); updateHeaderStats(); toast('已删除实验台');
-      }
+    $('#bDelete').onclick = () => {
+      pushHistory(lab);
+      lab.items = lab.items.filter(i => i.id !== it.id);
+      state.selectedBenchId = null;
+      save(); draw(); updateHeaderStats(); haptic(7);
+      toast(isBench ? '已删除实验台' : '已删除地标', { label: '撤销', fn: () => applyHistory('undo') });
     };
   }
 
@@ -1533,11 +2017,12 @@ function renderMap() {
     if (list.length < 2) return;
     pushHistory(lab);
     haptic(6);
+    const isRect = it => it.type === 'bench' || it.type === 'landmark';
     const center = it => { const b = bboxOf(it); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
     if (axis === 'h') {
       list.sort((a, b) => center(a).x - center(b).x);
       const avgCy = Math.round(list.reduce((s, i) => s + center(i).y, 0) / list.length);
-      list.forEach(it => { it.y = it.type === 'bench' ? Math.round(avgCy - it.h / 2) : avgCy; });
+      list.forEach(it => { it.y = isRect(it) ? Math.round(avgCy - it.h / 2) : avgCy; });
       if (list.length >= 3) {
         const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
         const totalW = list.reduce((s, i) => s + bboxOf(i).w, 0);
@@ -1546,7 +2031,7 @@ function renderMap() {
         let cur = first.x;
         list.forEach(it => {
           const b = bboxOf(it);
-          it.x = it.type === 'bench' ? Math.round(cur) : Math.round(cur + SEAT_R);
+          it.x = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
           cur += b.w + gap;
         });
         save(); draw(); toast(`已横向对齐并等距（净间距 ${Math.round(gap)}px）`);
@@ -1556,7 +2041,7 @@ function renderMap() {
     } else {
       list.sort((a, b) => center(a).y - center(b).y);
       const avgCx = Math.round(list.reduce((s, i) => s + center(i).x, 0) / list.length);
-      list.forEach(it => { it.x = it.type === 'bench' ? Math.round(avgCx - it.w / 2) : avgCx; });
+      list.forEach(it => { it.x = isRect(it) ? Math.round(avgCx - it.w / 2) : avgCx; });
       if (list.length >= 3) {
         const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
         const totalH = list.reduce((s, i) => s + bboxOf(i).h, 0);
@@ -1565,7 +2050,7 @@ function renderMap() {
         let cur = first.y;
         list.forEach(it => {
           const b = bboxOf(it);
-          it.y = it.type === 'bench' ? Math.round(cur) : Math.round(cur + SEAT_R);
+          it.y = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
           cur += b.h + gap;
         });
         save(); draw(); toast(`已纵向对齐并等距（净间距 ${Math.round(gap)}px）`);
@@ -1595,11 +2080,110 @@ function renderMap() {
     const tail = list[list.length - 1];
     const nb = tail.type === 'bench'
       ? { id: uid(), type: 'bench', label: tail.label || '实验台', x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), w: tail.w, h: tail.h }
-      : { id: uid(), type: 'seat', x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), clientId: null };
+      : (tail.type === 'landmark'
+        ? { id: uid(), type: 'landmark', kind: tail.kind, label: tail.label, x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), w: tail.w, h: tail.h }
+        : { id: uid(), type: 'seat', x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), clientId: null });
     lab.items.push(nb);
+    popItemId = nb.id;
     state.selectedIds.add(nb.id);
     save(); draw(); updateHeaderStats();
     toast('已按相同间距续排 +1');
+  }
+
+  // iOS 长按 / 右键 快捷菜单（1秒拜访打卡、改状态、删元素）
+  function closeContextMenu() {
+    $('#ctxOverlay').classList.remove('show');
+    $('#ctxMenu').innerHTML = '';
+  }
+  $('#ctxOverlay').onclick = e => { if (e.target.id === 'ctxOverlay') closeContextMenu(); };
+
+  function openContextMenu(it, clientX, clientY) {
+    const lab = curLab(); if (!lab || !it) return;
+    haptic(12);
+    const menu = $('#ctxMenu');
+    if (it.type === 'seat') {
+      const c = it.clientId && lab.clients[it.clientId];
+      const title = c && c.name ? c.name + (c.group ? ' · ' + c.group : '') : '空座位';
+      menu.innerHTML = `
+        <div class="ctx-head">${esc(title)}</div>
+        <button class="ctx-item accent" data-act="checkin"><span>今天已拜访 +1</span>${ICONS.check}</button>
+        <button class="ctx-item" data-act="target"><span>设为目标客户</span><i class="ctx-dot" style="background:var(--target)"></i></button>
+        <button class="ctx-item" data-act="nontarget"><span>设为非目标</span><i class="ctx-dot" style="background:var(--nontarget)"></i></button>
+        <button class="ctx-item" data-act="unknown"><span>设为待定</span><i class="ctx-dot" style="background:var(--unknown)"></i></button>
+        <button class="ctx-item" data-act="edit"><span>编辑详细资料</span>${ICONS.edit}</button>
+        <button class="ctx-item danger" data-act="delete"><span>删除座位</span>${ICONS.trash}</button>`;
+    } else {
+      const isBench = it.type === 'bench';
+      menu.innerHTML = `
+        <div class="ctx-head">${esc(it.label || (isBench ? '实验台' : '地标'))}</div>
+        ${isBench ? `<button class="ctx-item accent" data-act="rowseats"><span>沿台一键排座</span>${ICONS.rowSeats}</button>` : ''}
+        <button class="ctx-item" data-act="dup"><span>复制</span>${ICONS.copy}</button>
+        <button class="ctx-item" data-act="rename"><span>改名</span>${ICONS.edit}</button>
+        <button class="ctx-item" data-act="rotate"><span>旋转 90°</span>${ICONS.rotate}</button>
+        <button class="ctx-item danger" data-act="delete"><span>删除</span>${ICONS.trash}</button>`;
+    }
+    const vw = window.innerWidth, vh = window.innerHeight;
+    $('#ctxOverlay').classList.add('show');
+    const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 240;
+    const left = clamp(clientX - mw / 2, 12, vw - mw - 12);
+    const top = clientY + mh + 20 > vh ? Math.max(16, clientY - mh - 12) : clientY + 12;
+    menu.style.left = left + 'px'; menu.style.top = top + 'px';
+
+    menu.querySelectorAll('.ctx-item').forEach(btn => btn.onclick = async () => {
+      const act = btn.dataset.act;
+      closeContextMenu();
+      const ensureClient = () => {
+        if (!it.clientId || !lab.clients[it.clientId]) {
+          const cid = uid();
+          lab.clients[cid] = { id: cid, name: '', grade: '', group: '', target: 'unknown', phone: '', memo: '', photos: [], visits: [] };
+          it.clientId = cid;
+        }
+        return lab.clients[it.clientId];
+      };
+      if (act === 'checkin') {
+        pushHistory(lab);
+        const c = ensureClient();
+        c.visits = c.visits || [];
+        c.visits.unshift({ date: today(), note: '现场快速打卡', photos: [], audio: null });
+        save(); draw(); updateHeaderStats(); haptic(8);
+        toast(`已为「${c.name || '此座位'}」记录今日拜访`, { label: '撤销', fn: () => applyHistory('undo') });
+      } else if (act === 'target' || act === 'nontarget' || act === 'unknown') {
+        pushHistory(lab);
+        const c = ensureClient();
+        c.target = act;
+        save(); draw(); updateHeaderStats(); haptic(6);
+        const names = { target: '目标客户', nontarget: '非目标', unknown: '待定' };
+        toast('已标为' + names[act]);
+      } else if (act === 'edit') {
+        openClient(it.id, false);
+      } else if (act === 'rowseats') {
+        openBenchSeatSheet(it, () => { draw(); updateHeaderStats(); });
+      } else if (act === 'dup') {
+        pushHistory(lab);
+        const nb = it.type === 'bench'
+          ? { id: uid(), type: 'bench', label: it.label || '实验台', x: it.x + 28, y: it.y + 28, w: it.w, h: it.h }
+          : { id: uid(), type: 'landmark', kind: it.kind, label: it.label, x: it.x + 28, y: it.y + 28, w: it.w, h: it.h };
+        lab.items.push(nb); state.selectedBenchId = nb.id; popItemId = nb.id;
+        save(); draw(); updateHeaderStats(); haptic(6); toast('已复制');
+      } else if (act === 'rename') {
+        const nv = await uiPrompt('修改名称', it.label || '', '输入新名称');
+        if (nv !== null) { pushHistory(lab); it.label = nv.trim() || it.label; save(); draw(); }
+      } else if (act === 'rotate') {
+        pushHistory(lab);
+        const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+        const nw = Math.max(28, it.h), nh = Math.max(28, it.w);
+        it.w = nw; it.h = nh; it.x = Math.round(cx - nw / 2); it.y = Math.round(cy - nh / 2);
+        save(); draw(); haptic(6);
+      } else if (act === 'delete') {
+        pushHistory(lab);
+        if (it.type === 'seat' && it.clientId) delete lab.clients[it.clientId];
+        lab.items = lab.items.filter(i => i.id !== it.id);
+        if (state.selectedBenchId === it.id) state.selectedBenchId = null;
+        state.selectedIds.delete(it.id);
+        save(); draw(); updateHeaderStats(); haptic(7);
+        toast('已删除', { label: '撤销', fn: () => applyHistory('undo') });
+      }
+    });
   }
 
   draw();
@@ -1617,13 +2201,27 @@ function renderMap() {
     setTimeout(() => { state.highlightSeatId = null; }, 3000);
   }
 
-  // 工具与筛选交互
+  // 工具与筛选交互（含「+元素」悬浮面板）
+  const elemPop = $('#elemPopover');
   canvas.querySelectorAll('.dock-btn').forEach(b => b.onclick = () => {
     const next = b.dataset.tool;
+    haptic(5);
+    if (next === 'elem') {
+      elemPop.classList.toggle('show');
+      return;
+    }
+    elemPop.classList.remove('show');
     state.tool = next;
     if (next !== 'select') state.selectedBenchId = null;
     if (next !== 'box') state.selectedIds.clear();
-    haptic(5);
+    renderMap();
+  });
+  elemPop.querySelectorAll('.elem-opt').forEach(opt => opt.onclick = () => {
+    state.tool = opt.dataset.elem;
+    state.selectedBenchId = null;
+    state.selectedIds.clear();
+    elemPop.classList.remove('show');
+    haptic(6);
     renderMap();
   });
   canvas.querySelectorAll('.filter-chip').forEach(ch => ch.onclick = () => {
@@ -1650,13 +2248,8 @@ function renderMap() {
     pan.s = ns; pan.x = px - wx * ns; pan.y = py - wy * ns;
     applyZoom(animate);
   }
-  const centerZoom = f => {
-    const r = canvas.getBoundingClientRect();
-    zoomAt(pan.s * f, r.left + r.width / 2, r.top + r.height / 2, true);
-  };
-  $('#zoomIn').onclick = () => centerZoom(1.25);
-  $('#zoomOut').onclick = () => centerZoom(1 / 1.25);
-  $('#zoomFit').onclick = () => fitToView(true);
+  $('#zoomFit').onclick = () => { haptic(5); fitToView(true); };
+  $('#zoomPct').onclick = () => { haptic(5); fitToView(true); };
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     zoomAt(pan.s * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY, false);
@@ -1665,6 +2258,7 @@ function renderMap() {
   // 对齐线 + 实时等距（Figma 风格）吸附
   function itemLabel(o) {
     if (o.type === 'bench') return o.label || '实验台';
+    if (o.type === 'landmark') return o.label || '地标';
     const c = o.clientId && curLab().clients[o.clientId];
     return c && c.name ? c.name : '空座位';
   }
@@ -1673,125 +2267,192 @@ function renderMap() {
     const v = [], h = [];
     lab.items.forEach(o => {
       if (excludeIds && excludeIds.has(o.id)) return;
-      const ob = bboxOf(o), n = itemLabel(o);
-      v.push({ v: ob.x, label: n + '·左' }, { v: ob.x + ob.w / 2, label: n + '·中' }, { v: ob.x + ob.w, label: n + '·右' });
-      h.push({ v: ob.y, label: n + '·上' }, { v: ob.y + ob.h / 2, label: n + '·中' }, { v: ob.y + ob.h, label: n + '·下' });
+      const ob = bboxOf(o), n = itemLabel(o), t = o.type;
+      v.push({ v: ob.x, label: n + '·左', role: 'edge', type: t }, { v: ob.x + ob.w / 2, label: n + '·中', role: 'center', type: t }, { v: ob.x + ob.w, label: n + '·右', role: 'edge', type: t });
+      h.push({ v: ob.y, label: n + '·上', role: 'edge', type: t }, { v: ob.y + ob.h / 2, label: n + '·中', role: 'center', type: t }, { v: ob.y + ob.h, label: n + '·下', role: 'edge', type: t });
     });
     return { v, h };
   }
 
-  function findEqualSpacing(b, excludeIds, TOL) {
+  function findEqualSpacing(b, itType, excludeIds, TOL) {
     const lab = curLab();
+    const candidates = lab.items.filter(o => !excludeIds.has(o.id) && (itType !== 'seat' || o.type === 'seat'));
+    const peerItems = candidates.length >= 2 ? candidates : lab.items.filter(o => !excludeIds.has(o.id));
+
     let eqX = null, bestErrX = TOL;
-    const rowPeers = lab.items
-      .filter(o => !excludeIds.has(o.id))
+    const rowPeers = peerItems
       .map(o => bboxOf(o))
-      .filter(ob => ob.y < b.y + b.h + 32 && ob.y + ob.h > b.y - 32)
+      .filter(ob => Math.min(ob.y + ob.h, b.y + b.h) - Math.max(ob.y, b.y) > -10)
       .sort((a, c) => a.x - c.x);
 
     for (let i = 0; i < rowPeers.length - 1; i++) {
       const A = rowPeers[i], B = rowPeers[i + 1];
       const gap = B.x - (A.x + A.w);
-      const midY = (Math.max(A.y, B.y, b.y) + Math.min(A.y + A.h, B.y + B.h, b.y + b.h)) / 2;
-      const yLine = Number.isFinite(midY) ? (b.y + b.h / 2) : (b.y + b.h / 2);
-      if (gap >= 4 && gap <= 420) {
-        // 续排在 B 右侧
+      if (gap >= 4 && gap <= 480) {
         const rightLeft = B.x + B.w + gap;
         const eR = rightLeft - b.x;
-        if (Math.abs(eR) < Math.abs(bestErrX)) {
-          bestErrX = eR;
-          eqX = { err: eR, gap: Math.round(gap), segs: [{ x1: A.x + A.w, x2: B.x, y: yLine }, { x1: B.x + B.w, x2: rightLeft, y: yLine }] };
-        }
-        // 续排在 A 左侧
+        if (Math.abs(eR) < Math.abs(bestErrX)) { bestErrX = eR; eqX = { err: eR, gap: Math.round(gap), peers: rowPeers }; }
         const leftLeft = A.x - gap - b.w;
         const eL = leftLeft - b.x;
-        if (Math.abs(eL) < Math.abs(bestErrX)) {
-          bestErrX = eL;
-          eqX = { err: eL, gap: Math.round(gap), segs: [{ x1: leftLeft + b.w, x2: A.x, y: yLine }, { x1: A.x + A.w, x2: B.x, y: yLine }] };
-        }
+        if (Math.abs(eL) < Math.abs(bestErrX)) { bestErrX = eL; eqX = { err: eL, gap: Math.round(gap), peers: rowPeers }; }
       }
-      // 夹在 A 与 B 正中间等距
       if (gap >= b.w + 8) {
         const gMid = (gap - b.w) / 2;
         const midLeft = A.x + A.w + gMid;
         const eM = midLeft - b.x;
-        if (Math.abs(eM) < Math.abs(bestErrX)) {
-          bestErrX = eM;
-          eqX = { err: eM, gap: Math.round(gMid), segs: [{ x1: A.x + A.w, x2: midLeft, y: yLine }, { x1: midLeft + b.w, x2: B.x, y: yLine }] };
-        }
+        if (Math.abs(eM) < Math.abs(bestErrX)) { bestErrX = eM; eqX = { err: eM, gap: Math.round(gMid), peers: rowPeers }; }
       }
     }
 
     let eqY = null, bestErrY = TOL;
-    const colPeers = lab.items
-      .filter(o => !excludeIds.has(o.id))
+    const colPeers = peerItems
       .map(o => bboxOf(o))
-      .filter(ob => ob.x < b.x + b.w + 32 && ob.x + ob.w > b.x - 32)
+      .filter(ob => Math.min(ob.x + ob.w, b.x + b.w) - Math.max(ob.x, b.x) > -10)
       .sort((a, c) => a.y - c.y);
 
     for (let i = 0; i < colPeers.length - 1; i++) {
       const A = colPeers[i], B = colPeers[i + 1];
       const gap = B.y - (A.y + A.h);
-      const xLine = b.x + b.w / 2;
-      if (gap >= 4 && gap <= 420) {
+      if (gap >= 4 && gap <= 480) {
         const botTop = B.y + B.h + gap;
         const eB = botTop - b.y;
-        if (Math.abs(eB) < Math.abs(bestErrY)) {
-          bestErrY = eB;
-          eqY = { err: eB, gap: Math.round(gap), segs: [{ y1: A.y + A.h, y2: B.y, x: xLine }, { y1: B.y + B.h, y2: botTop, x: xLine }] };
-        }
+        if (Math.abs(eB) < Math.abs(bestErrY)) { bestErrY = eB; eqY = { err: eB, gap: Math.round(gap), peers: colPeers }; }
         const topTop = A.y - gap - b.h;
         const eT = topTop - b.y;
-        if (Math.abs(eT) < Math.abs(bestErrY)) {
-          bestErrY = eT;
-          eqY = { err: eT, gap: Math.round(gap), segs: [{ y1: topTop + b.h, y2: A.y, x: xLine }, { y1: A.y + A.h, y2: B.y, x: xLine }] };
-        }
+        if (Math.abs(eT) < Math.abs(bestErrY)) { bestErrY = eT; eqY = { err: eT, gap: Math.round(gap), peers: colPeers }; }
       }
       if (gap >= b.h + 8) {
         const gMid = (gap - b.h) / 2;
         const midTop = A.y + A.h + gMid;
         const eM = midTop - b.y;
-        if (Math.abs(eM) < Math.abs(bestErrY)) {
-          bestErrY = eM;
-          eqY = { err: eM, gap: Math.round(gMid), segs: [{ y1: A.y + A.h, y2: midTop, x: xLine }, { y1: midTop + b.h, y2: B.y, x: xLine }] };
-        }
+        if (Math.abs(eM) < Math.abs(bestErrY)) { bestErrY = eM; eqY = { err: eM, gap: Math.round(gMid), peers: colPeers }; }
       }
     }
     return { eqX, eqY };
   }
 
+  // 收集当前已对齐的整行 & 整列所有相邻元素间距（含等距高亮与实时距离提示）
+  function collectAlignedGaps(fb, itType, excludeIds, eqX, eqY) {
+    const lab = curLab();
+    const ALIGN_TOL = 6;
+    const alignedH = (a, b) =>
+      Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) <= ALIGN_TOL ||
+      Math.abs(a.y - b.y) <= ALIGN_TOL ||
+      Math.abs((a.y + a.h) - (b.y + b.h)) <= ALIGN_TOL;
+    const alignedV = (a, b) =>
+      Math.abs((a.x + a.w / 2) - (b.x + b.w / 2)) <= ALIGN_TOL ||
+      Math.abs(a.x - b.x) <= ALIGN_TOL ||
+      Math.abs((a.x + a.w) - (b.x + b.w)) <= ALIGN_TOL;
+
+    const filterPeers = (fn, fallback) => {
+      const same = lab.items.filter(o => !excludeIds.has(o.id) && o.type === itType).map(bboxOf).filter(ob => fn(ob, fb));
+      if (same.length) return same;
+      const any = lab.items.filter(o => !excludeIds.has(o.id)).map(bboxOf).filter(ob => fn(ob, fb));
+      if (any.length) return any;
+      return fallback || [];
+    };
+
+    const rowSegs = [];
+    const rPeers = filterPeers(alignedH, eqX && eqX.peers);
+    if (rPeers.length) {
+      const chain = [...rPeers, fb].sort((a, c) => a.x - c.x);
+      const yLine = fb.y + fb.h / 2;
+      const raw = [];
+      for (let i = 0; i < chain.length - 1; i++) {
+        const gap = chain[i + 1].x - (chain[i].x + chain[i].w);
+        if (gap >= 2 && gap <= 600) raw.push({ x1: chain[i].x + chain[i].w, x2: chain[i + 1].x, y: yLine, gap: Math.round(gap) });
+      }
+      const allEq = raw.length >= 2 && raw.every(s => Math.abs(s.gap - raw[0].gap) <= 1);
+      raw.forEach(s => {
+        const isEq = allEq || (eqX && Math.abs(s.gap - eqX.gap) <= 1);
+        rowSegs.push({ ...s, equal: !!isEq });
+      });
+    }
+
+    const colSegs = [];
+    const cPeers = filterPeers(alignedV, eqY && eqY.peers);
+    if (cPeers.length) {
+      const chain = [...cPeers, fb].sort((a, c) => a.y - c.y);
+      const xLine = fb.x + fb.w / 2;
+      const raw = [];
+      for (let i = 0; i < chain.length - 1; i++) {
+        const gap = chain[i + 1].y - (chain[i].y + chain[i].h);
+        if (gap >= 2 && gap <= 600) raw.push({ y1: chain[i].y + chain[i].h, y2: chain[i + 1].y, x: xLine, gap: Math.round(gap) });
+      }
+      const allEq = raw.length >= 2 && raw.every(s => Math.abs(s.gap - raw[0].gap) <= 1);
+      raw.forEach(s => {
+        const isEq = allEq || (eqY && Math.abs(s.gap - eqY.gap) <= 1);
+        colSegs.push({ ...s, equal: !!isEq });
+      });
+    }
+    return { rowSegs, colSegs };
+  }
+
   function snapTo(it, nx, ny) {
     const exclude = new Set([it.id]);
     const { v: vlines, h: hlines } = snapLines(exclude);
-    const TOL = 10 / pan.s;
-    const b = bboxOf(Object.assign({}, it, { x: nx, y: ny }));
-    let bestV = TOL, gx = null, lx = null;
-    [b.x, b.x + b.w / 2, b.x + b.w].forEach(a => vlines.forEach(L => {
-      const d = L.v - a; if (Math.abs(d) < Math.abs(bestV)) { bestV = d; gx = L.v; lx = L.label; }
-    }));
-    let bestH = TOL, gy = null, ly = null;
-    [b.y, b.y + b.h / 2, b.y + b.h].forEach(a => hlines.forEach(L => {
-      const d = L.v - a; if (Math.abs(d) < Math.abs(bestH)) { bestH = d; gy = L.v; ly = L.label; }
-    }));
+    const TOL = 12 / pan.s;
+    const b0 = bboxOf(Object.assign({}, it, { x: nx, y: ny }));
+    const pickBest = (anchors, lines) => {
+      let bestScore = Infinity, bestD = 0, g = null, lbl = null;
+      anchors.forEach(a => lines.forEach(L => {
+        const d = L.v - a.v;
+        if (Math.abs(d) >= TOL) return;
+        // 同类元素优先对齐行列中心，避免座位圆心误吸到实验台边缘
+        let penalty = 0;
+        if (L.type !== it.type) penalty += 5;
+        if (L.role !== a.role) penalty += 3;
+        const score = Math.abs(d) + penalty;
+        if (score < bestScore) { bestScore = score; bestD = d; g = L.v; lbl = L.label; }
+      }));
+      return { d: bestD, g, lbl };
+    };
+    const vHit = pickBest(
+      [{ v: b0.x, role: 'edge' }, { v: b0.x + b0.w / 2, role: 'center' }, { v: b0.x + b0.w, role: 'edge' }],
+      vlines
+    );
+    const hHit = pickBest(
+      [{ v: b0.y, role: 'edge' }, { v: b0.y + b0.h / 2, role: 'center' }, { v: b0.y + b0.h, role: 'edge' }],
+      hlines
+    );
+    let gx = vHit.g, lx = vHit.lbl, bestV = vHit.d;
+    let gy = hHit.g, ly = hHit.lbl, bestH = hHit.d;
 
-    const { eqX, eqY } = findEqualSpacing(b, exclude, TOL);
+    // 先带入已吸附的跨轴坐标，再精确查找同排/同列等距位
+    const bCross = {
+      x: b0.x + (gx == null ? 0 : bestV),
+      y: b0.y + (gy == null ? 0 : bestH),
+      w: b0.w, h: b0.h
+    };
+    const { eqX } = findEqualSpacing({ x: b0.x, y: bCross.y, w: b0.w, h: b0.h }, it.type, exclude, TOL);
+    const { eqY } = findEqualSpacing({ x: bCross.x, y: b0.y, w: b0.w, h: b0.h }, it.type, exclude, TOL);
+
     let dx = gx == null ? 0 : bestV;
     let dy = gy == null ? 0 : bestH;
     let usedEqX = null, usedEqY = null;
 
-    if (eqX && (gx == null || Math.abs(eqX.err) <= Math.abs(bestV))) {
-      dx = eqX.err; gx = null; lx = null; usedEqX = eqX;
+    if (eqX && (gx == null || Math.abs(eqX.err) <= Math.abs(bestV) + 2)) {
+      dx = eqX.err;
+      if (gx != null && Math.abs(eqX.err - bestV) > 1.5) { gx = null; lx = null; }
+      usedEqX = eqX;
     }
-    if (eqY && (gy == null || Math.abs(eqY.err) <= Math.abs(bestH))) {
-      dy = eqY.err; gy = null; ly = null; usedEqY = eqY;
+    if (eqY && (gy == null || Math.abs(eqY.err) <= Math.abs(bestH) + 2)) {
+      dy = eqY.err;
+      if (gy != null && Math.abs(eqY.err - bestH) > 1.5) { gy = null; ly = null; }
+      usedEqY = eqY;
     }
 
+    const fx = nx + dx, fy = ny + dy;
+    const fb = bboxOf(Object.assign({}, it, { x: fx, y: fy }));
+    const { rowSegs, colSegs } = collectAlignedGaps(fb, it.type, exclude, usedEqX, usedEqY);
+
     return {
-      x: nx + dx, y: ny + dy,
+      x: fx, y: fy,
       gx, gy, lx, ly,
       dv: gx == null ? null : bestV,
       dh: gy == null ? null : bestH,
-      eqX: usedEqX, eqY: usedEqY
+      eqX: usedEqX, eqY: usedEqY,
+      rowSegs, colSegs
     };
   }
 
@@ -1815,15 +2476,15 @@ function renderMap() {
   function showReadout(s) {
     const parts = [];
     if (s && s.eqX) parts.push('横向等距 <b>' + s.eqX.gap + 'px</b>');
-    else if (s && s.gx != null && s.dv != null) parts.push('横 对齐 <b>' + esc(s.lx || '') + '</b> ' + Math.abs(Math.round(s.dv * pan.s)) + 'px');
+    else if (s && s.gx != null && s.dv != null) parts.push('横 对齐 <b>' + esc(s.lx || '') + '</b>');
     if (s && s.eqY) parts.push('纵向等距 <b>' + s.eqY.gap + 'px</b>');
-    else if (s && s.gy != null && s.dh != null) parts.push('纵 对齐 <b>' + esc(s.ly || '') + '</b> ' + Math.abs(Math.round(s.dh * pan.s)) + 'px');
+    else if (s && s.gy != null && s.dh != null) parts.push('纵 对齐 <b>' + esc(s.ly || '') + '</b>');
     if (!parts.length) { if (readoutEl) { readoutEl.remove(); readoutEl = null; } return; }
     if (!readoutEl) { readoutEl = document.createElement('div'); readoutEl.className = 'snap-readout'; canvas.appendChild(readoutEl); }
     readoutEl.innerHTML = '已吸附 · ' + parts.join(' · ');
   }
 
-  function showGuides(gx, gy, eqX, eqY) {
+  function showGuides(gx, gy, rowSegs, colSegs) {
     const r = canvas.getBoundingClientRect();
     const visL = -pan.x / pan.s, visT = -pan.y / pan.s, visW = r.width / pan.s, visH = r.height / pan.s;
     if (gx != null) {
@@ -1837,34 +2498,41 @@ function renderMap() {
 
     eqEls.forEach(el => el.remove()); eqEls = [];
     const invScale = pan.s < 0.85 ? (1 / pan.s) * 0.85 : 1;
-    if (eqX) {
-      eqX.segs.forEach(seg => {
-        const w = seg.x2 - seg.x1; if (w < 2) return;
-        const d = document.createElement('div');
-        d.className = 'eq-seg h';
-        d.style.left = seg.x1 + 'px'; d.style.top = seg.y + 'px'; d.style.width = w + 'px';
-        d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${eqX.gap}px</span>`;
-        world.appendChild(d); eqEls.push(d);
-      });
-    }
-    if (eqY) {
-      eqY.segs.forEach(seg => {
-        const h = seg.y2 - seg.y1; if (h < 2) return;
-        const d = document.createElement('div');
-        d.className = 'eq-seg v';
-        d.style.left = seg.x + 'px'; d.style.top = seg.y1 + 'px'; d.style.height = h + 'px';
-        d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${eqY.gap}px</span>`;
-        world.appendChild(d); eqEls.push(d);
-      });
-    }
+    (rowSegs || []).forEach(seg => {
+      const w = seg.x2 - seg.x1; if (w < 2) return;
+      const d = document.createElement('div');
+      d.className = 'eq-seg h' + (seg.equal ? '' : ' info');
+      d.style.left = seg.x1 + 'px'; d.style.top = seg.y + 'px'; d.style.width = w + 'px';
+      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${seg.gap}px</span>`;
+      world.appendChild(d); eqEls.push(d);
+    });
+    (colSegs || []).forEach(seg => {
+      const h = seg.y2 - seg.y1; if (h < 2) return;
+      const d = document.createElement('div');
+      d.className = 'eq-seg v' + (seg.equal ? '' : ' info');
+      d.style.left = seg.x + 'px'; d.style.top = seg.y1 + 'px'; d.style.height = h + 'px';
+      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${seg.gap}px</span>`;
+      world.appendChild(d); eqEls.push(d);
+    });
   }
 
-  const isUiOverlay = t => !!t.closest('.bottom-dock, .map-controls, .map-filter-bar, .bench-bar');
+  const isUiOverlay = t => !!t.closest('.bottom-dock, .map-controls, .map-filter-bar, .bench-bar, .elem-popover');
+
+  canvas.addEventListener('contextmenu', e => {
+    const itemEl = e.target.closest('.item');
+    if (!itemEl) return;
+    e.preventDefault();
+    const it = curLab().items.find(i => i.id === itemEl.dataset.id);
+    if (it) openContextMenu(it, e.clientX, e.clientY);
+  });
 
   canvas.addEventListener('pointerdown', e => {
     if (isUiOverlay(e.target)) return;
+    if (elemPop.classList.contains('show')) elemPop.classList.remove('show');
+    if (e.button === 2) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2 && !benchDraw && !resizing && !marquee) {
+      cancelLongPress();
       const [a, b] = [...pointers.values()];
       const r = canvas.getBoundingClientRect();
       const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
@@ -1891,21 +2559,33 @@ function renderMap() {
     const itemEl = e.target.closest('.item');
     const wp = screenToWorld(e.clientX, e.clientY);
 
-    if (state.tool === 'delete') {
-      if (itemEl) {
-        removeItem(lab, itemEl.dataset.id).then(ok => { if (ok) { draw(); updateHeaderStats(); } });
+    // 连续布座模式：点空白只放空位，不打断心流；点已有座位打开编辑卡片
+    if (state.tool === 'seat') {
+      if (!itemEl) {
+        pushHistory(lab);
+        const it = { id: uid(), type: 'seat', x: Math.round(wp.x), y: Math.round(wp.y), clientId: null };
+        lab.items.push(it); popItemId = it.id; save(); draw(); updateHeaderStats(); haptic(6);
       } else {
-        canvas.setPointerCapture(e.pointerId);
-        panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId };
+        const it = lab.items.find(i => i.id === itemEl.dataset.id);
+        if (it && it.type === 'seat') openClient(it.id, false);
       }
       return;
     }
 
-    if (state.tool === 'seat' && !itemEl) {
+    // 放置空间地标（房门 / 窗户 / 标识）
+    if ((state.tool === 'door' || state.tool === 'window' || state.tool === 'zone') && !itemEl) {
       pushHistory(lab);
-      const it = { id: uid(), type: 'seat', x: Math.round(wp.x), y: Math.round(wp.y), clientId: null };
-      lab.items.push(it); save(); draw(); updateHeaderStats(); haptic(6);
-      openClient(it.id, true);
+      const presets = {
+        door: { label: '入口门', w: 68, h: 42 },
+        window: { label: '窗户', w: 130, h: 30 },
+        zone: { label: '通道', w: 104, h: 38 }
+      };
+      const pr = presets[state.tool];
+      const it = { id: uid(), type: 'landmark', kind: state.tool, label: pr.label, x: Math.round(wp.x - pr.w / 2), y: Math.round(wp.y - pr.h / 2), w: pr.w, h: pr.h };
+      lab.items.push(it); popItemId = it.id;
+      state.tool = 'select'; state.selectedBenchId = it.id;
+      save(); haptic(6); renderMap();
+      toast(`已放置「${pr.label}」，可拖动或旋转`);
       return;
     }
 
@@ -1939,16 +2619,27 @@ function renderMap() {
         canvas.setPointerCapture(e.pointerId);
         const it = lab.items.find(i => i.id === itemEl.dataset.id);
         const preSnap = snapLab(lab);
-        if (it.type === 'bench' && state.selectedBenchId !== it.id) {
+        const isRect = it.type === 'bench' || it.type === 'landmark';
+        if (isRect && state.selectedBenchId !== it.id) {
           state.selectedBenchId = it.id;
           draw();
-          const refreshed = world.querySelector(`.item.bench[data-id="${it.id}"]`);
-          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap };
+          const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
+          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         } else {
           if (it.type === 'seat' && state.selectedBenchId) { state.selectedBenchId = null; draw(); }
           const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
-          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap };
+          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         }
+        // 长按 420ms 弹出 iOS 快捷菜单（1秒拜访打卡 / 改状态 / 删除）
+        cancelLongPress();
+        const cx = e.clientX, cy = e.clientY;
+        longPressTimer = setTimeout(() => {
+          if (drag && !drag.moved && drag.it.id === it.id) {
+            drag.longFired = true;
+            drag = null;
+            openContextMenu(it, cx, cy);
+          }
+        }, 420);
       } else {
         const hadSel = !!state.selectedBenchId;
         if (hadSel) { state.selectedBenchId = null; draw(); }
@@ -2050,7 +2741,8 @@ function renderMap() {
     }
     if (drag) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        cancelLongPress();
         drag.moved = true;
         if (drag.it.type === 'seat') drag.el.classList.add('dragging');
       }
@@ -2059,7 +2751,7 @@ function renderMap() {
         if (state.snap) {
           const s = snapTo(drag.it, nx, ny);
           nx = s.x; ny = s.y;
-          showGuides(s.gx, s.gy, s.eqX, s.eqY);
+          showGuides(s.gx, s.gy, s.rowSegs, s.colSegs);
           buzzSnap(s); showReadout(s);
         } else { showGuides(null, null); showReadout(null); }
         drag.it.x = Math.round(nx); drag.it.y = Math.round(ny);
@@ -2070,6 +2762,7 @@ function renderMap() {
 
   let lastBlankTap = 0;
   function finishPointer(e, cancelled) {
+    cancelLongPress();
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (panning && panning.id === e.pointerId) {
@@ -2139,11 +2832,11 @@ function renderMap() {
           pushHistory(lab);
           const w = 260, h = 88;
           const nb = { id: uid(), type: 'bench', label: '实验台', x: Math.round(x0 - w / 2), y: Math.round(y0 - h / 2), w, h };
-          lab.items.push(nb); state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
+          lab.items.push(nb); popItemId = nb.id; state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
         } else if (cur && cur.w > 32 && cur.h > 22) {
           pushHistory(lab);
           const nb = { id: uid(), type: 'bench', label: '实验台', x: cur.x, y: cur.y, w: cur.w, h: cur.h };
-          lab.items.push(nb); state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
+          lab.items.push(nb); popItemId = nb.id; state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
         } else draw();
       } else draw();
       return;
@@ -2676,10 +3369,207 @@ $('#import').onchange = e => {
   e.target.value = '';
 };
 
+/* ---------- 高清实验室平面图 PNG 导出（2x Retina） ---------- */
+function exportLabPng() {
+  const lab = curLab(), u = curUnit();
+  if (!lab || !lab.items.length) { toast('画布为空，先放几个元素再导图'); return; }
+  const st = labStats(lab);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  lab.items.forEach(it => {
+    const isRect = it.type === 'bench' || it.type === 'landmark';
+    const x1 = isRect ? it.x : it.x - SEAT_R - 28;
+    const y1 = isRect ? it.y : it.y - SEAT_R - 8;
+    const x2 = isRect ? it.x + it.w : it.x + SEAT_R + 28;
+    const y2 = isRect ? it.y + it.h : it.y + SEAT_R + 24;
+    minX = Math.min(minX, x1); minY = Math.min(minY, y1);
+    maxX = Math.max(maxX, x2); maxY = Math.max(maxY, y2);
+  });
+  const pad = 44, headH = 82, footH = 52;
+  const contentW = Math.max(520, Math.ceil(maxX - minX + pad * 2));
+  const contentH = Math.max(360, Math.ceil(maxY - minY + pad * 2));
+  const W = contentW, H = headH + contentH + footH;
+  const DPR = 2;
+  const cv = document.createElement('canvas');
+  cv.width = W * DPR; cv.height = H * DPR;
+  const ctx = cv.getContext('2d');
+  ctx.scale(DPR, DPR);
+  const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+  const rrect = (x, y, w, h, r) => {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  };
+
+  // 背景与轻点阵
+  ctx.fillStyle = '#fafafc';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,0.11)';
+  for (let gx = 20; gx < W; gx += 28) {
+    for (let gy = headH + 14; gy < H - footH; gy += 28) {
+      ctx.beginPath(); ctx.arc(gx, gy, 1.1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // 顶部卡片头
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, headH);
+  ctx.strokeStyle = 'rgba(60,60,67,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, headH); ctx.lineTo(W, headH); ctx.stroke();
+  ctx.fillStyle = '#1d1d1f';
+  ctx.font = '700 21px ' + font;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillText(lab.name, 24, 30);
+  ctx.fillStyle = '#6e6e73';
+  ctx.font = '500 13px ' + font;
+  ctx.fillText(`${u.name}  ·  目标 ${st.target}  ·  非目标 ${st.nontarget}  ·  待定 ${st.unknown}  ·  空位 ${st.vacant}`, 24, 58);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#aeaeb2';
+  ctx.fillText(today(), W - 24, 30);
+
+  const ox = (W - (maxX - minX)) / 2 - minX;
+  const oy = headH + (contentH - (maxY - minY)) / 2 - minY;
+
+  // 1. 地标
+  lab.items.filter(i => i.type === 'landmark').forEach(it => {
+    const x = it.x + ox, y = it.y + oy;
+    rrect(x, y, it.w, it.h, 10);
+    if (it.kind === 'window') {
+      ctx.fillStyle = 'rgba(224,242,254,0.92)'; ctx.strokeStyle = 'rgba(14,165,233,0.55)'; ctx.setLineDash([]);
+    } else if (it.kind === 'door') {
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(110,110,115,0.45)'; ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = 'rgba(242,242,247,0.9)'; ctx.strokeStyle = 'rgba(142,142,147,0.55)'; ctx.setLineDash([5, 4]);
+    }
+    ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = it.kind === 'window' ? '#0369a1' : '#6e6e73';
+    ctx.font = '600 12px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(it.label || '地标', x + it.w / 2, y + it.h / 2);
+  });
+
+  // 2. 实验台
+  lab.items.filter(i => i.type === 'bench').forEach(it => {
+    const x = it.x + ox, y = it.y + oy;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,122,255,0.08)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    rrect(x, y, it.w, it.h, 13);
+    const g = ctx.createLinearGradient(x, y, x, y + it.h);
+    g.addColorStop(0, 'rgba(240,247,255,0.96)'); g.addColorStop(1, 'rgba(226,239,255,0.92)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.restore();
+    rrect(x, y, it.w, it.h, 13);
+    ctx.strokeStyle = 'rgba(0,122,255,0.34)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#0055b8'; ctx.font = '600 14px ' + font;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(it.label || '实验台', x + it.w / 2, y + it.h / 2);
+  });
+
+  // 3. 座位
+  const colors = { target: ['#47da6c', '#24b34a'], nontarget: ['#ff6259', '#e5251b'], unknown: ['#a4a4aa', '#787880'] };
+  lab.items.filter(i => i.type === 'seat').forEach(it => {
+    const cx = it.x + ox, cy = it.y + oy;
+    const c = it.clientId && lab.clients[it.clientId];
+    const stKey = c ? c.target : 'vacant';
+    ctx.save();
+    if (stKey === 'vacant') {
+      ctx.beginPath(); ctx.arc(cx, cy, SEAT_R, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = 'rgba(142,142,147,0.6)'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#aeaeb2'; ctx.font = '600 20px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('+', cx, cy + 1);
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, SEAT_R, 0, Math.PI * 2);
+      const pair = colors[stKey] || colors.unknown;
+      const g = ctx.createLinearGradient(cx - SEAT_R, cy - SEAT_R, cx + SEAT_R, cy + SEAT_R);
+      g.addColorStop(0, pair[0]); g.addColorStop(1, pair[1]);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.restore(); ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, SEAT_R, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+      const label = c.name ? (c.name.length <= 3 ? c.name : c.name.slice(-2)) : '?';
+      ctx.fillStyle = '#ffffff'; ctx.font = (label.length >= 3 ? '600 12.5px ' : '600 14.5px ') + font;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, cy + 1);
+      if (c.visits && c.visits.length) {
+        const bx = cx + SEAT_R * 0.72, by = cy - SEAT_R * 0.72;
+        ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff9500'; ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.font = '700 10px ' + font;
+        ctx.fillText(String(c.visits.length), bx, by + 0.5);
+      }
+      const age = visitAgeInfo(c);
+      const subParts = [];
+      if (c.group) subParts.push(c.group.length > 5 ? c.group.slice(0, 5) : c.group);
+      if (age.text) subParts.push(age.text);
+      if (subParts.length) {
+        const txt = subParts.join(' · ');
+        ctx.font = '600 10.5px ' + font;
+        const tw = ctx.measureText(txt).width + 12;
+        rrect(cx - tw / 2, cy + SEAT_R + 5, tw, 17, 8.5);
+        ctx.fillStyle = age.due ? '#fff7eb' : 'rgba(255,255,255,0.92)'; ctx.fill();
+        ctx.strokeStyle = age.due ? 'rgba(255,149,0,0.4)' : 'rgba(60,60,67,0.12)'; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.fillStyle = age.due ? '#b25e00' : '#6e6e73';
+        ctx.fillText(txt, cx, cy + SEAT_R + 13.8);
+      }
+    }
+    ctx.restore();
+  });
+
+  // 底部图例
+  const fy = H - footH;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, fy, W, footH);
+  ctx.strokeStyle = 'rgba(60,60,67,0.12)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+  const legends = [
+    { c: '#34c759', t: '目标客户' }, { c: '#ff3b30', t: '非目标' },
+    { c: '#8e8e93', t: '待定' }, { c: '#ffffff', dash: true, t: '空位' }, { c: '#007aff', rect: true, t: '实验台' }
+  ];
+  let lx = 24;
+  ctx.font = '600 12.5px ' + font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  legends.forEach(L => {
+    if (L.rect) {
+      rrect(lx, fy + footH / 2 - 5, 16, 10, 3);
+      ctx.fillStyle = 'rgba(0,122,255,0.15)'; ctx.fill();
+      ctx.strokeStyle = '#007aff'; ctx.lineWidth = 1.2; ctx.stroke();
+      lx += 22;
+    } else {
+      ctx.beginPath(); ctx.arc(lx + 5, fy + footH / 2, 5, 0, Math.PI * 2);
+      ctx.fillStyle = L.c; ctx.fill();
+      if (L.dash) { ctx.strokeStyle = '#8e8e93'; ctx.lineWidth = 1.2; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+      lx += 16;
+    }
+    ctx.fillStyle = '#6e6e73'; ctx.fillText(L.t, lx, fy + footH / 2 + 0.5);
+    lx += ctx.measureText(L.t).width + 20;
+  });
+
+  const url = cv.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${lab.name}-座位图-${today()}.png`;
+  a.click();
+  haptic(8);
+  toast('已导出高清平面图 PNG');
+}
+
+$('#pngBtn').onclick = exportLabPng;
+$('#addTopBtn').onclick = () => {
+  haptic(5);
+  if (state.view === 'units') openNewUnitSheet();
+  else if (state.view === 'labs') openNewLabSheet();
+};
+
 /* ---------- 返回导航 ---------- */
 $('#back').onclick = () => {
-  if (state.view === 'map') { state.view = 'labs'; state.selectedBenchId = null; state.selectedIds.clear(); render(); }
-  else if (state.view === 'labs') { state.view = 'units'; render(); }
+  haptic(5);
+  if (state.view === 'map') { state.view = 'labs'; state.selectedBenchId = null; state.selectedIds.clear(); render('pop'); }
+  else if (state.view === 'labs') { state.view = 'units'; render('pop'); }
 };
 
 render();
