@@ -2885,8 +2885,23 @@ function renderMap() {
     };
   }
 
+  function mapItemMatchesFilter(it, lab, filter = state.filter) {
+    if (!it || !lab) return false;
+    if (filter === 'all') return true;
+    if (it.type !== 'seat') return false;
+    const client = it.clientId && lab.clients[it.clientId];
+    return (client ? client.target : 'vacant') === filter;
+  }
+
+  function selectedMapItems(lab) {
+    return lab.items.filter(it => state.selectedIds.has(it.id) && mapItemMatchesFilter(it, lab));
+  }
+
   function draw() {
     const lab = curLab();
+    // Filter switches and status edits must never retain hidden selection targets.
+    state.selectedIds = new Set(selectedMapItems(lab).map(it => it.id));
+    if (!mapItemMatchesFilter(lab.items.find(it => it.id === state.selectedBenchId), lab)) state.selectedBenchId = null;
     world.innerHTML = '';
     guideEls = []; eqEls = [];
     if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
@@ -2989,7 +3004,7 @@ function renderMap() {
 
     // 框选多选浮条（上排 6 向对齐 + 下排等距与批量操作）
     if (state.tool === 'box') {
-      const sel = lab.items.filter(i => state.selectedIds.has(i.id));
+      const sel = selectedMapItems(lab);
       canvas.classList.toggle('has-stacked-bar', sel.length >= 1);
       if (!sel.length) { host.innerHTML = ''; return; }
       host.innerHTML = `
@@ -3021,6 +3036,7 @@ function renderMap() {
       $('#mDel').onclick = async () => {
         const named = sel.filter(i => i.type === 'seat' && i.clientId && lab.clients[i.clientId] && lab.clients[i.clientId].name).length;
         if (!await uiConfirm(`删除已选中的 ${sel.length} 项${named ? `（含 ${named} 位已登记客户）` : ''}？`, '批量删除', '删除', true)) return;
+        if (curLab() !== lab || !sel.every(it => lab.items.includes(it) && state.selectedIds.has(it.id) && mapItemMatchesFilter(it, lab))) return;
         pushHistory(lab);
         sel.forEach(it => {
           if (it.type === 'seat') { if (it.clientId) delete lab.clients[it.clientId]; if (lab.visitDrafts) delete lab.visitDrafts[it.id]; }
@@ -3114,7 +3130,7 @@ function renderMap() {
 
   function alignSelected(mode) {
     const lab = curLab();
-    const list = lab.items.filter(i => state.selectedIds.has(i.id));
+    const list = selectedMapItems(lab);
     if (list.length < 2) return;
     pushHistory(lab);
     haptic(6);
@@ -3159,7 +3175,7 @@ function renderMap() {
 
   function distributeSelected(axis) {
     const lab = curLab();
-    const list = lab.items.filter(i => state.selectedIds.has(i.id));
+    const list = selectedMapItems(lab);
     if (list.length < 3) {
       toast('至少选中 3 个元素才能等距分布');
       return;
@@ -3241,7 +3257,7 @@ function renderMap() {
   };
 
   function openContextMenu(it, clientX, clientY) {
-    const lab = curLab(); if (!lab || !it) return;
+    const lab = curLab(); if (!mapItemMatchesFilter(it, lab)) return;
     ctxOpenedAt = Date.now();
     haptic(12);
     const menu = $('#ctxMenu');
@@ -3276,6 +3292,7 @@ function renderMap() {
     menu.querySelectorAll('.ctx-item').forEach(btn => btn.onclick = async () => {
       const act = btn.dataset.act;
       closeContextMenu();
+      if (curLab() !== lab || !lab.items.includes(it) || !mapItemMatchesFilter(it, lab)) return;
       const ensureClient = () => {
         if (!it.clientId || !lab.clients[it.clientId]) {
           const cid = uid();
@@ -3382,7 +3399,14 @@ function renderMap() {
   });
   canvas.querySelectorAll('.filter-chip').forEach(ch => ch.onclick = () => {
     const f = ch.dataset.f;
-    state.filter = (state.filter === f && f !== 'all') ? 'all' : f;
+    const next = (state.filter === f && f !== 'all') ? 'all' : f;
+    if (next !== state.filter) {
+      cancelLongPress(); rollbackActiveGestures(); clearGuides();
+      pendingPlace = null; panning = null; pinch = null; pointers.clear();
+      lastAddTap = null; lastBlankTap = 0;
+      state.filter = next;
+      state.selectedIds.clear(); state.selectedBenchId = null;
+    }
     canvas.querySelectorAll('.filter-chip').forEach(x => x.classList.toggle('on', x.dataset.f === state.filter));
     haptic(5);
     draw();
@@ -3424,6 +3448,7 @@ function renderMap() {
     const v = [], h = [];
     lab.items.forEach(o => {
       if (excludeIds && excludeIds.has(o.id)) return;
+      if ((state.tool === 'select' || state.tool === 'box') && !mapItemMatchesFilter(o, lab)) return;
       const ob = bboxOf(o), n = itemLabel(o), t = o.type;
       v.push(
         { v: ob.x, label: n + '·左', role: 'edge', type: t, box: ob },
@@ -3458,8 +3483,9 @@ function renderMap() {
 
   function findEqualSpacing(b, itType, excludeIds, TOL) {
     const lab = curLab();
-    const candidates = lab.items.filter(o => !excludeIds.has(o.id) && (itType !== 'seat' || o.type === 'seat'));
-    const peerItems = candidates.length >= 2 ? candidates : lab.items.filter(o => !excludeIds.has(o.id));
+    const eligiblePeers = lab.items.filter(o => !excludeIds.has(o.id) && ((state.tool !== 'select' && state.tool !== 'box') || mapItemMatchesFilter(o, lab)));
+    const candidates = eligiblePeers.filter(o => itType !== 'seat' || o.type === 'seat');
+    const peerItems = candidates.length >= 2 ? candidates : eligiblePeers;
 
     let eqX = null, bestErrX = TOL;
     const rowPeers = peerItems
@@ -3543,10 +3569,10 @@ function renderMap() {
 
     const filterPeers = (fn, fallback) => {
       if (itType && itType !== 'group') {
-        const same = lab.items.filter(o => !excludeIds.has(o.id) && o.type === itType).map(bboxOf).filter(ob => fn(ob, fb));
+        const same = lab.items.filter(o => !excludeIds.has(o.id) && ((state.tool !== 'select' && state.tool !== 'box') || mapItemMatchesFilter(o, lab)) && o.type === itType).map(bboxOf).filter(ob => fn(ob, fb));
         if (same.length) return same;
       }
-      const any = lab.items.filter(o => !excludeIds.has(o.id)).map(bboxOf).filter(ob => fn(ob, fb));
+      const any = lab.items.filter(o => !excludeIds.has(o.id) && ((state.tool !== 'select' && state.tool !== 'box') || mapItemMatchesFilter(o, lab))).map(bboxOf).filter(ob => fn(ob, fb));
       if (any.length) return any;
       return fallback || [];
     };
@@ -3876,7 +3902,7 @@ function renderMap() {
     if (pointers.size > 0 || (e.pointerType && e.pointerType !== 'mouse')) return;
     if (Date.now() - ctxOpenedAt < 600) return;
     const it = curLab().items.find(i => i.id === itemEl.dataset.id);
-    if (it) openContextMenu(it, e.clientX, e.clientY);
+    if (mapItemMatchesFilter(it, curLab())) openContextMenu(it, e.clientX, e.clientY);
   });
 
   function rollbackActiveGestures() {
@@ -3933,7 +3959,7 @@ function renderMap() {
     const resizeEl = e.target.closest('.resize-handle');
     if (resizeEl && state.tool === 'select') {
       const it = lab.items.find(i => i.id === resizeEl.dataset.resize);
-      if (it) {
+      if (mapItemMatchesFilter(it, lab)) {
         try { canvas.setPointerCapture(e.pointerId); } catch {}
         resizing = { pid: e.pointerId, it, el: resizeEl.parentElement, sx: e.clientX, sy: e.clientY, ow: it.w, oh: it.h, preSnap: snapLab(lab), changed: false };
         resizing.el.classList.add('resizing');
@@ -3941,7 +3967,11 @@ function renderMap() {
       return;
     }
 
-    const itemEl = e.target.closest('.item');
+    const clickedEl = e.target.closest('.item');
+    const clickedItem = clickedEl && lab.items.find(i => i.id === clickedEl.dataset.id);
+    // In select/box mode, a dimmed item behaves like empty canvas.
+    // Placement still sees occupied cells and cannot create on top of them.
+    const itemEl = (state.tool === 'select' || state.tool === 'box') && !mapItemMatchesFilter(clickedItem, lab) ? null : clickedEl;
     const wp = screenToWorld(e.clientX, e.clientY);
 
     // 所有添加模式（座位/实验台/房门/窗户/标识）：按住拖动=平移画布，快速双击空白=添加元素
@@ -3963,7 +3993,7 @@ function renderMap() {
       if (itemEl) {
         const it = lab.items.find(i => i.id === itemEl.dataset.id);
         const wasSelected = state.selectedIds.has(it.id);
-        const moveIds = wasSelected ? [...state.selectedIds] : [it.id];
+        const moveIds = wasSelected ? selectedMapItems(lab).map(i => i.id) : [it.id];
         const snapOrig = moveIds.map(id => {
           const obj = lab.items.find(i => i.id === id);
           const dom = world.querySelector(`.item[data-id="${id}"]`);
@@ -4157,7 +4187,7 @@ function renderMap() {
         if (pp.tool === 'seat' && pp.itemId) {
           lastAddTap = null;
           const it = lab.items.find(i => i.id === pp.itemId);
-          if (it && it.type === 'seat') openClient(it.id, false);
+          if (it && it.type === 'seat' && mapItemMatchesFilter(it, lab)) openClient(it.id, false);
           return;
         }
         if (!pp.itemId) {
@@ -4249,6 +4279,7 @@ function renderMap() {
           const wy2 = (Math.max(mq.sy, mq.cy) - pan.y) / pan.s;
           state.selectedIds.clear();
           lab.items.forEach(it => {
+            if (!mapItemMatchesFilter(it, lab)) return;
             const b = bboxOf(it);
             const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
             const centerIn = cx >= wx1 && cx <= wx2 && cy >= wy1 && cy <= wy2;
