@@ -743,10 +743,10 @@
   #sheet.dragging-sheet { transition: none; }
   .sheet-handle {
     width: 36px; height: 5px; border-radius: 999px; background: rgba(60, 60, 67, .24);
-    margin: 2px auto 12px; cursor: grab;
+    margin: 2px auto 12px; cursor: grab; touch-action: none;
   }
   .sheet-head {
-    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px; touch-action: none;
   }
   .sheet-avatar {
     width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 600; font-size: 14px;
@@ -1789,7 +1789,7 @@ function renderMap() {
   const world = $('#world');
   const pan = state.zoom;
   let guideV = null, guideH = null, eqEls = [], readoutEl = null;
-  let drag = null, groupDrag = null, marquee = null, benchDraw = null, resizing = null, panning = null, pinch = null;
+  let drag = null, groupDrag = null, marquee = null, benchDraw = null, resizing = null, panning = null, pinch = null, pendingPlace = null;
   let longPressTimer = null, popItemId = null;
   const pointers = new Map();
 
@@ -2267,6 +2267,7 @@ function renderMap() {
 
   draw();
   updateUndoBtns();
+  refreshActiveMap = () => { draw(); updateHeaderStats(); updateUndoBtns(); };
   if (state.needsFit) { fitToView(false); state.needsFit = false; } else applyZoom(false);
   if (state.highlightSeatId) {
     const hs = curLab().items.find(i => i.id === state.highlightSeatId);
@@ -2610,8 +2611,10 @@ function renderMap() {
     if (elemPop.classList.contains('show')) elemPop.classList.remove('show');
     if (e.button === 2) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2 && !benchDraw && !resizing && !marquee) {
+    if (pointers.size === 2 && !benchDraw && !resizing) {
       cancelLongPress();
+      if (drag && drag.el) drag.el.classList.remove('dragging');
+      if (marquee && marquee.el) marquee.el.remove();
       const [a, b] = [...pointers.values()];
       const r = canvas.getBoundingClientRect();
       const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
@@ -2619,7 +2622,8 @@ function renderMap() {
         d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s0: pan.s,
         wx: (midX - pan.x) / pan.s, wy: (midY - pan.y) / pan.s
       };
-      drag = null; groupDrag = null; panning = null; showGuides(null, null); showReadout(null);
+      drag = null; groupDrag = null; panning = null; marquee = null; pendingPlace = null;
+      showGuides(null, null); showReadout(null);
       return;
     }
 
@@ -2628,7 +2632,7 @@ function renderMap() {
     if (resizeEl && state.tool === 'select') {
       const it = lab.items.find(i => i.id === resizeEl.dataset.resize);
       if (it) {
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         resizing = { it, el: resizeEl.parentElement, sx: e.clientX, sy: e.clientY, ow: it.w, oh: it.h, preSnap: snapLab(lab), changed: false };
         resizing.el.classList.add('resizing');
       }
@@ -2638,44 +2642,28 @@ function renderMap() {
     const itemEl = e.target.closest('.item');
     const wp = screenToWorld(e.clientX, e.clientY);
 
-    // 连续布座模式：点空白只放空位，不打断心流；点已有座位打开编辑卡片
-    if (state.tool === 'seat') {
-      if (!itemEl) {
-        pushHistory(lab);
-        const it = { id: uid(), type: 'seat', x: Math.round(wp.x), y: Math.round(wp.y), clientId: null };
-        lab.items.push(it); popItemId = it.id; save(); draw(); updateHeaderStats(); haptic(6);
-      } else {
-        const it = lab.items.find(i => i.id === itemEl.dataset.id);
-        if (it && it.type === 'seat') openClient(it.id, false);
-      }
-      return;
-    }
-
-    // 放置空间地标（房门 / 窗户 / 标识）
-    if ((state.tool === 'door' || state.tool === 'window' || state.tool === 'zone') && !itemEl) {
-      pushHistory(lab);
-      const presets = {
-        door: { label: '入口门', w: 68, h: 42 },
-        window: { label: '窗户', w: 130, h: 30 },
-        zone: { label: '通道', w: 104, h: 38 }
+    // 连续布座 & 地标放置：延迟到 pointerup 落位，避免双指缩放首指落地时误放元素，拖动空白还可直接平移画布
+    if (state.tool === 'seat' || ((state.tool === 'door' || state.tool === 'window' || state.tool === 'zone') && !itemEl)) {
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      pendingPlace = {
+        id: e.pointerId,
+        tool: state.tool,
+        itemId: itemEl ? itemEl.dataset.id : null,
+        sx: e.clientX, sy: e.clientY,
+        x0: pan.x, y0: pan.y,
+        wp, moved: false
       };
-      const pr = presets[state.tool];
-      const it = { id: uid(), type: 'landmark', kind: state.tool, label: pr.label, x: Math.round(wp.x - pr.w / 2), y: Math.round(wp.y - pr.h / 2), w: pr.w, h: pr.h };
-      lab.items.push(it); popItemId = it.id;
-      state.tool = 'select'; state.selectedBenchId = it.id;
-      save(); haptic(6); renderMap();
-      toast(`已放置「${pr.label}」，可拖动或旋转`);
       return;
     }
 
     if (state.tool === 'bench' && !itemEl) {
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
       benchDraw = { x0: wp.x, y0: wp.y, sx: e.clientX, sy: e.clientY, pending: true };
       return;
     }
 
     if (state.tool === 'box') {
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
       if (itemEl) {
         const it = lab.items.find(i => i.id === itemEl.dataset.id);
         const wasSelected = state.selectedIds.has(it.id);
@@ -2695,7 +2683,7 @@ function renderMap() {
 
     if (state.tool === 'select') {
       if (itemEl) {
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         const it = lab.items.find(i => i.id === itemEl.dataset.id);
         const preSnap = snapLab(lab);
         const isRect = it.type === 'bench' || it.type === 'landmark';
@@ -2722,7 +2710,7 @@ function renderMap() {
       } else {
         const hadSel = !!state.selectedBenchId;
         if (hadSel) { state.selectedBenchId = null; draw(); }
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         panning = { sx: e.clientX, sy: e.clientY, x0: pan.x, y0: pan.y, moved: false, id: e.pointerId, hadSel };
       }
     }
@@ -2740,6 +2728,12 @@ function renderMap() {
       pan.x = midX - pinch.wx * ns;
       pan.y = midY - pinch.wy * ns;
       applyZoom();
+      return;
+    }
+    if (pendingPlace && pendingPlace.id === e.pointerId) {
+      const dx = e.clientX - pendingPlace.sx, dy = e.clientY - pendingPlace.sy;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) pendingPlace.moved = true;
+      if (pendingPlace.moved) { pan.x = pendingPlace.x0 + dx; pan.y = pendingPlace.y0 + dy; applyZoom(); }
       return;
     }
     if (panning) {
@@ -2844,6 +2838,36 @@ function renderMap() {
     cancelLongPress();
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
+    if (pendingPlace && pendingPlace.id === e.pointerId) {
+      const pp = pendingPlace; pendingPlace = null;
+      if (!cancelled && !pp.moved) {
+        const lab = curLab();
+        if (pp.tool === 'seat') {
+          if (!pp.itemId) {
+            pushHistory(lab);
+            const it = { id: uid(), type: 'seat', x: Math.round(pp.wp.x), y: Math.round(pp.wp.y), clientId: null };
+            lab.items.push(it); popItemId = it.id; save(); draw(); updateHeaderStats(); haptic(6);
+          } else {
+            const it = lab.items.find(i => i.id === pp.itemId);
+            if (it && it.type === 'seat') openClient(it.id, false);
+          }
+        } else if (pp.tool === 'door' || pp.tool === 'window' || pp.tool === 'zone') {
+          pushHistory(lab);
+          const presets = {
+            door: { label: '入口门', w: 68, h: 42 },
+            window: { label: '窗户', w: 130, h: 30 },
+            zone: { label: '通道', w: 104, h: 38 }
+          };
+          const pr = presets[pp.tool];
+          const it = { id: uid(), type: 'landmark', kind: pp.tool, label: pr.label, x: Math.round(pp.wp.x - pr.w / 2), y: Math.round(pp.wp.y - pr.h / 2), w: pr.w, h: pr.h };
+          lab.items.push(it); popItemId = it.id;
+          state.tool = 'select'; state.selectedBenchId = it.id;
+          save(); haptic(6); renderMap();
+          toast(`已放置「${pr.label}」，可拖动或旋转`);
+        }
+      }
+      return;
+    }
     if (panning && panning.id === e.pointerId) {
       const wasTap = !cancelled && !panning.moved && !panning.hadSel && state.tool === 'select';
       panning = null;
@@ -3036,9 +3060,10 @@ async function removeItem(lab, id) {
 }
 
 /* ---------- 客户详情弹层 ---------- */
+let refreshActiveMap = null;
 let editingSeatId = null;
 let visitDraft = { photos: [], audio: null };
-let recorder = null, recChunks = [], recStream = null;
+let recorder = null, recChunks = [], recStream = null, recStopPromise = null, recStopResolve = null;
 
 function openClient(seatId, brandNew) {
   const lab = curLab();
@@ -3173,14 +3198,19 @@ function renderSheet(focusName) {
     c.visits.splice(+b.dataset.i, 1); save(); renderSheet(); toast('已删除该条记录');
   });
   sheet.querySelectorAll('.vphotos img, .photo-thumb img').forEach(img => img.onclick = () => openViewer(img.src));
-  $('#addVisit').onclick = () => {
+  $('#addVisit').onclick = async () => {
+    if (recorder && recorder.state === 'recording') await stopRec(false);
     const note = $('#vNote').value.trim();
     const hasAttach = visitDraft.photos.length || visitDraft.audio;
     if (!note && !hasAttach) { $('#vNote').focus(); toast('请填写内容或添加照片/语音'); return; }
-    c.visits.unshift({ date: $('#vDate').value || today(), note, photos: visitDraft.photos.slice(), audio: visitDraft.audio });
-    visitDraft = { photos: [], audio: null };
-    stopRec(false);
-    if (save()) { renderSheet(); toast('已记一笔'); }
+    const entry = { date: $('#vDate').value || today(), note, photos: visitDraft.photos.slice(), audio: visitDraft.audio };
+    c.visits.unshift(entry);
+    if (save()) {
+      visitDraft = { photos: [], audio: null };
+      renderSheet(); toast('已记一笔');
+    } else {
+      c.visits.shift();
+    }
   };
   $('#vNote').onkeydown = e => { if (e.key === 'Enter') $('#addVisit').click(); };
   $('#vPhoto').onchange = e => addVisitPhotos(e.target.files);
@@ -3238,12 +3268,14 @@ function compressImage(file, cb) {
 
 function addClientPhotos(c, files) {
   const list = [...files]; if (!list.length) return;
+  const prevLen = c.photos.length;
   let left = list.length, failed = 0;
   list.forEach(f => compressImage(f, data => {
     if (data) c.photos.push(data); else failed++;
     if (--left > 0) return;
     if (failed) toast(failed + ' 张图片读取失败');
     if (save()) renderSheet();
+    else c.photos.length = prevLen;
   }));
 }
 
@@ -3278,13 +3310,19 @@ function renderVisitDraft() {
 }
 
 function stopRec(discard) {
+  let wait = Promise.resolve();
   if (recorder && recorder.state !== 'inactive') {
     recorder._discard = !!discard;
-    try { recorder.stop(); } catch (e) {}
+    if (!recStopPromise) recStopPromise = new Promise(r => { recStopResolve = r; });
+    wait = recStopPromise;
+    try { recorder.stop(); } catch (e) {
+      if (recStopResolve) { recStopResolve(); recStopResolve = null; recStopPromise = null; }
+    }
   }
   if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
   const btn = $('#recBtn');
   if (btn) { btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>'; }
+  return wait;
 }
 
 function bindRecorder() {
@@ -3309,17 +3347,19 @@ function bindRecorder() {
     catch (err) { tip.textContent = '录音初始化失败'; stopRec(true); return; }
     recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     recorder.onstop = () => {
+      const done = () => { if (recStopResolve) { recStopResolve(); recStopResolve = null; recStopPromise = null; } };
       const discard = recorder && recorder._discard;
       const type = (recorder && recorder.mimeType) || mime || 'audio/webm';
       recorder = null;
       if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
       btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>';
       tip.textContent = '';
-      if (discard || !recChunks.length) { recChunks = []; return; }
+      if (discard || !recChunks.length) { recChunks = []; done(); return; }
       const blob = new Blob(recChunks, { type });
       recChunks = [];
       const r = new FileReader();
-      r.onload = () => { visitDraft.audio = r.result; renderVisitDraft(); };
+      r.onerror = () => done();
+      r.onload = () => { visitDraft.audio = r.result; renderVisitDraft(); done(); };
       r.readAsDataURL(blob);
     };
     recorder.start();
@@ -3340,39 +3380,40 @@ function closeSheet() {
   const seat = lab && lab.items.find(i => i.id === editingSeatId);
   if (seat && seat.clientId) {
     const c = lab.clients[seat.clientId];
-    if (c && !c.name && !c.memo && !c.visits.length && !c.grade && !c.group && !c.phone && !(c.photos && c.photos.length)) {
+    if (c && c.target === 'unknown' && !c.name && !c.memo && !c.visits.length && !c.grade && !c.group && !c.phone && !(c.photos && c.photos.length)) {
       delete lab.clients[seat.clientId]; seat.clientId = null; save();
     }
   }
   editingSeatId = null;
   $('#overlay').classList.remove('show');
-  if (state.view === 'map') renderMap();
+  if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
 }
 $('#overlay').onclick = e => { if (e.target.id === 'overlay') closeSheet(); };
 
-/* 底部抽屉下拉关闭手势（iOS 原生手感） */
+/* 底部抽屉下拉关闭手势（仅限顶部拖柄与标题区，避免与内容滚动冲突） */
 (() => {
   const sheet = $('#sheet');
-  let sy = null, dy = 0;
+  let sy = null, dy = 0, pid = null;
   sheet.addEventListener('pointerdown', e => {
-    if (e.target.closest('input, textarea, button, label, audio')) return;
-    if (sheet.scrollTop > 0 && !e.target.closest('.sheet-handle, .sheet-head')) return;
-    sy = e.clientY; dy = 0;
+    if (!e.target.closest('.sheet-handle, .sheet-head')) return;
+    if (e.target.closest('button, input, textarea, label, a')) return;
+    pid = e.pointerId; sy = e.clientY; dy = 0;
+    try { sheet.setPointerCapture(pid); } catch {}
   });
   sheet.addEventListener('pointermove', e => {
-    if (sy == null) return;
+    if (sy == null || e.pointerId !== pid) return;
     dy = Math.max(0, e.clientY - sy);
     if (dy > 6) {
       sheet.classList.add('dragging-sheet');
       sheet.style.transform = `translateY(${dy}px)`;
     }
   });
-  const endSheetDrag = () => {
-    if (sy == null) return;
+  const endSheetDrag = e => {
+    if (sy == null || (e && e.pointerId !== pid)) return;
     sheet.classList.remove('dragging-sheet');
     sheet.style.transform = '';
     const shouldClose = dy > 78;
-    sy = null; dy = 0;
+    sy = null; dy = 0; pid = null;
     if (shouldClose) closeSheet();
   };
   sheet.addEventListener('pointerup', endSheetDrag);
