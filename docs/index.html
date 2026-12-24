@@ -376,6 +376,8 @@
   .filter-chip.on[data-f="target"] { background: rgba(235, 250, 239, .95); color: var(--target-text); border-color: rgba(52, 199, 89, .45); }
   .filter-chip.on[data-f="nontarget"] { background: rgba(255, 239, 238, .95); color: var(--nontarget-text); border-color: rgba(255, 59, 48, .42); }
   .filter-chip.on[data-f="unknown"] { background: rgba(242, 242, 247, .96); color: var(--text); border-color: rgba(142, 142, 147, .45); }
+  .filter-chip.on[data-f="vacant"] { background: rgba(235, 245, 255, .96); color: var(--primary-dark); border-color: rgba(0, 122, 255, .45); }
+  .filter-chip.on[data-f="vacant"] .dot.vacant { border-color: var(--primary); background: rgba(0, 122, 255, .12); }
 
   /* 模式提示条（磨砂浅色胶囊） */
   .mode-banner {
@@ -588,7 +590,8 @@
 
   /* 画布元素：实验台 & 座位 */
   .item { position: absolute; touch-action: none; }
-  .item.dimmed { opacity: .18; filter: grayscale(.3); }
+  .item.dimmed { opacity: .18; filter: grayscale(.35); }
+  .item.bench.dimmed, .item.landmark.dimmed { opacity: .20; filter: grayscale(.65); }
   .item.bench {
     background: linear-gradient(180deg, rgba(242, 248, 255, .96) 0%, rgba(226, 240, 255, .94) 100%);
     border: 1.5px solid rgba(0, 122, 255, .32); border-radius: 14px;
@@ -596,7 +599,7 @@
     color: #0055b3; font-size: 14.5px; font-weight: 600; letter-spacing: -.01em;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 3px 10px rgba(0, 122, 255, .08);
     cursor: move; padding: 4px 10px; text-align: center;
-    transition: box-shadow .18s, border-color .18s;
+    transition: box-shadow .18s, border-color .18s, opacity .18s, filter .18s;
   }
   .item.bench.selected, .item.bench.multi-selected {
     border-color: var(--primary); box-shadow: 0 0 0 3.5px rgba(0, 122, 255, .20), 0 6px 18px rgba(0, 122, 255, .14);
@@ -631,6 +634,15 @@
   .item.seat.target { background: radial-gradient(circle at 32% 28%, #47da6c, #24b34a); }
   .item.seat.nontarget { background: radial-gradient(circle at 32% 28%, #ff5a50, #e0281e); }
   .item.seat.unknown { background: radial-gradient(circle at 32% 28%, #9c9ca2, #76767c); }
+  .item.seat.filter-hit:not(.dragging) { z-index: 4; transform: scale(1.06); }
+  .item.seat.target.filter-hit { box-shadow: 0 0 0 4px rgba(52, 199, 89, .30), 0 6px 18px rgba(52, 199, 89, .28); }
+  .item.seat.nontarget.filter-hit { box-shadow: 0 0 0 4px rgba(255, 59, 48, .28), 0 6px 18px rgba(255, 59, 48, .25); }
+  .item.seat.unknown.filter-hit { box-shadow: 0 0 0 4px rgba(142, 142, 147, .30), 0 6px 18px rgba(0, 0, 0, .18); }
+  .item.seat.vacant.filter-hit {
+    background: rgba(235, 245, 255, .98); color: var(--primary);
+    border: 2px dashed var(--primary);
+    box-shadow: 0 0 0 4px rgba(0, 122, 255, .26), 0 6px 18px rgba(0, 122, 255, .20);
+  }
   .item.seat.multi-selected {
     box-shadow: 0 0 0 3.5px var(--primary), 0 6px 16px rgba(0, 122, 255, .28);
     transform: scale(1.06);
@@ -662,44 +674,70 @@
     outline: 2px dashed rgba(255, 59, 48, .55); outline-offset: 2px;
   }
 
-  /* 对齐参考线、等距标尺与提示 */
-  .guide { position: absolute; pointer-events: none; z-index: 4; opacity: .9; }
-  .guide.v { width: 0; border-left: 1.5px dashed var(--guide); }
-  .guide.h { height: 0; border-top: 1.5px dashed var(--guide); }
-  .eq-seg { position: absolute; pointer-events: none; z-index: 6; }
-  .eq-seg.h { height: 1.5px; background: var(--guide); transform: translateY(-.75px); }
+  /* 对齐参考线、锚点交叉、等距标尺与提示（Figma / Freeform 风格） */
+  #world.layout-anim .item {
+    transition: left .24s var(--spring), top .24s var(--spring), box-shadow .18s, opacity .18s !important;
+  }
+  .guide { position: absolute; pointer-events: none; z-index: 6; }
+  .guide.v { width: 0; border-left: 1px solid var(--guide); }
+  .guide.h { height: 0; border-top: 1px solid var(--guide); }
+  .guide.soft.v { border-left-style: dashed; border-left-color: rgba(0, 122, 255, .62); }
+  .guide.soft.h { border-top-style: dashed; border-top-color: rgba(0, 122, 255, .62); }
+  .guide-x {
+    position: absolute; pointer-events: none; z-index: 7; width: 7px; height: 7px;
+    transform: translate(-50%, -50%);
+  }
+  .guide-x::before, .guide-x::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 7px; height: 1.3px; background: var(--guide); border-radius: 1px;
+  }
+  .guide-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+  .guide-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+  .guide-x.soft::before, .guide-x.soft::after { background: var(--primary); }
+  .eq-band {
+    position: absolute; pointer-events: none; z-index: 3;
+    background: rgba(255, 45, 85, .075); border-radius: 4px;
+  }
+  .eq-seg { position: absolute; pointer-events: none; z-index: 7; }
+  .eq-seg.h { height: var(--g-line, 1px); background: var(--guide); transform: translateY(-50%); }
   .eq-seg.h::before, .eq-seg.h::after {
-    content: ""; position: absolute; top: -4px; width: 1.5px; height: 9px; background: var(--guide);
+    content: ""; position: absolute; top: 50%; transform: translateY(-50%);
+    width: var(--g-line, 1px); height: var(--g-tick, 9px); background: var(--guide);
   }
   .eq-seg.h::before { left: 0; }
   .eq-seg.h::after { right: 0; }
-  .eq-seg.v { width: 1.5px; background: var(--guide); transform: translateX(-.75px); }
+  .eq-seg.v { width: var(--g-line, 1px); background: var(--guide); transform: translateX(-50%); }
   .eq-seg.v::before, .eq-seg.v::after {
-    content: ""; position: absolute; left: -4px; height: 1.5px; width: 9px; background: var(--guide);
+    content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+    height: var(--g-line, 1px); width: var(--g-tick, 9px); background: var(--guide);
   }
   .eq-seg.v::before { top: 0; }
   .eq-seg.v::after { bottom: 0; }
   .eq-badge {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     background: var(--guide); color: #fff; font-size: 10.5px; font-weight: 700;
-    padding: 1px 6px; border-radius: 999px; white-space: nowrap; line-height: 1.35;
-    box-shadow: 0 2px 6px rgba(255, 45, 85, .3);
+    padding: 1.5px 6px; border-radius: 999px; white-space: nowrap; line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 6px rgba(255, 45, 85, .32);
   }
-  .eq-seg.info { opacity: .88; }
+  .eq-seg.info { opacity: .85; }
   .eq-seg.info.h, .eq-seg.info.h::before, .eq-seg.info.h::after,
-  .eq-seg.info.v, .eq-seg.info.v::before, .eq-seg.info.v::after { background: var(--primary); }
+  .eq-seg.info.v, .eq-seg.info.v::before, .eq-seg.info.v::after { background: rgba(0, 122, 255, .72); }
   .eq-seg.info .eq-badge {
-    background: rgba(0, 122, 255, .92);
-    box-shadow: 0 2px 6px rgba(0, 122, 255, .24);
+    background: rgba(0, 122, 255, .88);
+    box-shadow: 0 2px 6px rgba(0, 122, 255, .22);
   }
   .snap-readout {
-    position: absolute; left: 12px; bottom: calc(84px + var(--safe-b)); z-index: 9; pointer-events: none;
-    background: var(--glass-strong); backdrop-filter: saturate(180%) blur(20px);
-    color: var(--text); font-size: 12px; line-height: 1.4; font-weight: 500;
-    border: .5px solid var(--border);
-    padding: 6px 12px; border-radius: 999px; white-space: nowrap; box-shadow: var(--shadow-md);
+    position: absolute; left: 50%; bottom: calc(88px + var(--safe-b)); z-index: 9; pointer-events: none;
+    transform: translateX(-50%);
+    background: var(--glass-strong); backdrop-filter: saturate(200%) blur(22px);
+    color: var(--text); font-size: 12px; line-height: 1.35; font-weight: 500;
+    border: .5px solid var(--border); font-variant-numeric: tabular-nums;
+    padding: 6px 13px; border-radius: 999px; white-space: nowrap; box-shadow: var(--shadow-md);
     max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
   }
+  .snap-readout b { color: var(--guide); font-weight: 700; }
+  .snap-readout .sr-blue { color: var(--primary-dark); font-weight: 700; }
   .snap-readout b { font-weight: 700; color: var(--primary); }
 
   /* 沿台排座步进器与预设 */
@@ -1035,7 +1073,6 @@ const ICONS = {
   rowSeats: '<svg class="ico sm" viewBox="0 0 24 24"><circle cx="5" cy="7" r="2.2"/><circle cx="12" cy="7" r="2.2"/><circle cx="19" cy="7" r="2.2"/><rect x="3" y="13" width="18" height="6" rx="1.5"/></svg>',
   distH: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="4" y1="4" x2="4" y2="20"/><line x1="20" y1="4" x2="20" y2="20"/><rect x="9.5" y="7" width="5" height="10" rx="1"/></svg>',
   distV: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="4" y1="4" x2="20" y2="4"/><line x1="4" y1="20" x2="20" y2="20"/><rect x="7" y="9.5" width="10" height="5" rx="1"/></svg>',
-  addStep: '<svg class="ico sm" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="13" cy="12" r="2.5"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
   undo: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>',
   redo: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>',
   layers: '<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><line x1="17" y1="14" x2="17" y2="20"/><line x1="14" y1="17" x2="20" y2="17"/></svg>',
@@ -1593,7 +1630,7 @@ function openNewLabSheet() {
       closeSimpleSheet();
       state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
       state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true; state.view = 'map';
-      render('push'); haptic(6); toast('已进入无限画布，点「+座位」或「+元素」开始布局');
+      render('push'); haptic(6); toast('已进入无限画布，点「座位」或「元素」开始布局');
     }
   };
   $('#createLabBtn').onclick = doCreate;
@@ -1739,7 +1776,7 @@ function renderMap() {
   const elemNames = { bench: '实验台', door: '房门', window: '窗户', zone: '标识' };
   const tips = {
     select: '',
-    box: '框选或点选多项 · 整组移动 / 等距 / 续排',
+    box: '框选或点选多项 · 整组移动 / 对齐 / 等距',
     seat: '快速双击空白添加座位 · 按住拖动可移动画布 · 点已有座位编辑',
     bench: '快速双击空白添加实验台 · 按住拖动可移动画布',
     door: '快速双击空白放置「房门」· 按住拖动可移动画布',
@@ -1750,7 +1787,7 @@ function renderMap() {
   main.innerHTML = `
     <div id="canvas">
       <div id="world"></div>
-      <div class="canvas-empty-hint" id="emptyHint" style="display:none">无限画布，可双指缩放与拖动<br>点下方「座位」或「+元素」开始布局</div>
+      <div class="canvas-empty-hint" id="emptyHint" style="display:none">无限画布，可双指缩放与拖动<br>点下方「座位」或「元素」开始布局</div>
       <div class="map-filter-bar">
         <button class="filter-chip ${state.filter === 'all' ? 'on' : ''}" data-f="all">全部 ${s.seats}</button>
         <button class="filter-chip ${state.filter === 'target' ? 'on' : ''}" data-f="target"><i class="dot" style="background:var(--target)"></i>目标 ${s.target}</button>
@@ -1780,15 +1817,16 @@ function renderMap() {
       <div class="bottom-dock">
         <button class="dock-btn ${state.tool === 'select' ? 'on' : ''}" data-tool="select">${ICONS.cursor}<span>选择</span></button>
         <button class="dock-btn ${state.tool === 'box' ? 'on' : ''}" data-tool="box">${ICONS.marquee}<span>框选</span></button>
-        <button class="dock-btn ${state.tool === 'seat' ? 'on' : ''}" data-tool="seat">${ICONS.seat}<span>+座位</span></button>
-        <button class="dock-btn ${elemTools.has(state.tool) ? 'on' : ''}" data-tool="elem" id="elemDockBtn">${ICONS.layers}<span>${elemTools.has(state.tool) ? elemNames[state.tool] : '+元素'}</span></button>
+        <button class="dock-btn ${state.tool === 'seat' ? 'on' : ''}" data-tool="seat">${ICONS.seat}<span>座位</span></button>
+        <button class="dock-btn ${elemTools.has(state.tool) ? 'on' : ''}" data-tool="elem" id="elemDockBtn">${ICONS.layers}<span>${elemTools.has(state.tool) ? elemNames[state.tool] : '元素'}</span></button>
       </div>
     </div>`;
 
   const canvas = $('#canvas');
   const world = $('#world');
   const pan = state.zoom;
-  let guideV = null, guideH = null, eqEls = [], readoutEl = null;
+  let guideEls = [], eqEls = [], readoutEl = null, flashTimer = null, layoutAnimTimer = null;
+  let snapLock = { vx: null, hy: null };
   let drag = null, groupDrag = null, marquee = null, benchDraw = null, resizing = null, panning = null, pinch = null, pendingPlace = null;
   let longPressTimer = null, popItemId = null;
   const pointers = new Map();
@@ -1876,19 +1914,21 @@ function renderMap() {
   function draw() {
     const lab = curLab();
     world.innerHTML = '';
-    guideV = guideH = null; eqEls = [];
+    guideEls = []; eqEls = [];
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
     const eh = $('#emptyHint');
     if (eh) eh.style.display = lab.items.length ? 'none' : '';
 
     const landmarks = lab.items.filter(i => i.type === 'landmark');
     const benches = lab.items.filter(i => i.type === 'bench');
     const seats = lab.items.filter(i => i.type === 'seat');
+    const dimNonSeat = state.filter !== 'all';
 
     landmarks.forEach(it => {
       const el = document.createElement('div');
       const isSel = state.selectedBenchId === it.id && state.tool === 'select';
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
-      el.className = 'item landmark kind-' + (it.kind || 'zone') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
+      el.className = 'item landmark kind-' + (it.kind || 'zone') + (dimNonSeat ? ' dimmed' : '') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
       el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
       el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
@@ -1904,7 +1944,7 @@ function renderMap() {
       const el = document.createElement('div');
       const isSel = state.selectedBenchId === it.id && state.tool === 'select';
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
-      el.className = 'item bench' + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
+      el.className = 'item bench' + (dimNonSeat ? ' dimmed' : '') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
       el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
       el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
@@ -1923,9 +1963,10 @@ function renderMap() {
       const c = it.clientId && lab.clients[it.clientId];
       const status = c ? c.target : 'vacant';
       const dim = state.filter !== 'all' && state.filter !== status;
+      const hit = state.filter !== 'all' && state.filter === status;
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
       const age = visitAgeInfo(c);
-      el.className = 'item seat ' + status + (dim ? ' dimmed' : '') + (isMulti ? ' multi-selected' : '') + (state.highlightSeatId === it.id ? ' pulse' : '') + (age.due && !dim ? ' due-ring' : '') + (popItemId === it.id ? ' pop-in' : '');
+      el.className = 'item seat ' + status + (dim ? ' dimmed' : '') + (hit ? ' filter-hit' : '') + (isMulti ? ' multi-selected' : '') + (state.highlightSeatId === it.id ? ' pulse' : '') + (age.due && !dim ? ' due-ring' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
       el.style.left = it.x + 'px';
       el.style.top = it.y + 'px';
@@ -1990,15 +2031,12 @@ function renderMap() {
             <span class="sep"></span>
             <button class="accent" id="mDistV">${ICONS.distV}纵等距</button>
             <span class="sep"></span>
-            <button id="mStep">${ICONS.addStep}续排+1</button>
-            <span class="sep"></span>
             <button class="del" id="mDel">${ICONS.trash}删(${sel.length})</button>
           </div>
         </div>`;
       host.querySelectorAll('[data-align]').forEach(btn => btn.onclick = () => alignSelected(btn.dataset.align));
       $('#mDistH').onclick = () => distributeSelected('h');
       $('#mDistV').onclick = () => distributeSelected('v');
-      $('#mStep').onclick = () => continueSelectedStep();
       $('#mDel').onclick = async () => {
         const named = sel.filter(i => i.type === 'seat' && i.clientId && lab.clients[i.clientId] && lab.clients[i.clientId].name).length;
         if (!await uiConfirm(`删除已选中的 ${sel.length} 项${named ? `（含 ${named} 位已登记客户）` : ''}？`, '批量删除', '删除', true)) return;
@@ -2062,6 +2100,19 @@ function renderMap() {
     };
   }
 
+  function animateLayoutApply(list, mutateFn, flashFn) {
+    world.classList.add('layout-anim');
+    clearTimeout(layoutAnimTimer);
+    mutateFn();
+    list.forEach(it => {
+      const el = world.querySelector(`.item[data-id="${it.id}"]`);
+      if (el) { el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; }
+    });
+    save();
+    if (flashFn) flashFn();
+    layoutAnimTimer = setTimeout(() => { world.classList.remove('layout-anim'); }, 260);
+  }
+
   function alignSelected(mode) {
     const lab = curLab();
     const list = lab.items.filter(i => state.selectedIds.has(i.id));
@@ -2077,15 +2128,32 @@ function renderMap() {
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
 
-    boxes.forEach(({ it, b }) => {
-      if (mode === 'left') it.x = isRect(it) ? Math.round(minX) : Math.round(minX + SEAT_R);
-      else if (mode === 'right') it.x = isRect(it) ? Math.round(maxX - b.w) : Math.round(maxX - SEAT_R);
-      else if (mode === 'centerX') it.x = isRect(it) ? Math.round(midX - b.w / 2) : Math.round(midX);
-      else if (mode === 'top') it.y = isRect(it) ? Math.round(minY) : Math.round(minY + SEAT_R);
-      else if (mode === 'bottom') it.y = isRect(it) ? Math.round(maxY - b.h) : Math.round(maxY - SEAT_R);
-      else if (mode === 'centerY') it.y = isRect(it) ? Math.round(midY - b.h / 2) : Math.round(midY);
+    animateLayoutApply(list, () => {
+      boxes.forEach(({ it, b }) => {
+        if (mode === 'left') it.x = isRect(it) ? Math.round(minX) : Math.round(minX + SEAT_R);
+        else if (mode === 'right') it.x = isRect(it) ? Math.round(maxX - b.w) : Math.round(maxX - SEAT_R);
+        else if (mode === 'centerX') it.x = isRect(it) ? Math.round(midX - b.w / 2) : Math.round(midX);
+        else if (mode === 'top') it.y = isRect(it) ? Math.round(minY) : Math.round(minY + SEAT_R);
+        else if (mode === 'bottom') it.y = isRect(it) ? Math.round(maxY - b.h) : Math.round(maxY - SEAT_R);
+        else if (mode === 'centerY') it.y = isRect(it) ? Math.round(midY - b.h / 2) : Math.round(midY);
+      });
+    }, () => {
+      const nBoxes = list.map(bboxOf);
+      const isV = mode === 'left' || mode === 'right' || mode === 'centerX';
+      if (isV) {
+        const val = mode === 'left' ? minX : (mode === 'right' ? maxX : midX);
+        const y0 = Math.min(...nBoxes.map(b => b.y)) - 14;
+        const y1 = Math.max(...nBoxes.map(b => b.y + b.h)) + 14;
+        const pts = nBoxes.map(b => ({ x: val, y: b.y + b.h / 2 }));
+        flashGuides({ vGuides: [{ v: val, y0, y1, pts }], hGuides: [], rowSegs: [], colSegs: [] }, 850);
+      } else {
+        const val = mode === 'top' ? minY : (mode === 'bottom' ? maxY : midY);
+        const x0 = Math.min(...nBoxes.map(b => b.x)) - 14;
+        const x1 = Math.max(...nBoxes.map(b => b.x + b.w)) + 14;
+        const pts = nBoxes.map(b => ({ x: b.x + b.w / 2, y: val }));
+        flashGuides({ vGuides: [], hGuides: [{ v: val, x0, x1, pts }], rowSegs: [], colSegs: [] }, 850);
+      }
     });
-    save(); draw();
     const labels = { left: '左对齐', centerX: '水平中心对齐', right: '右对齐', top: '上对齐', centerY: '垂直中心对齐', bottom: '下对齐' };
     toast('已' + labels[mode]);
   }
@@ -2098,75 +2166,79 @@ function renderMap() {
     haptic(6);
     const isRect = it => it.type === 'bench' || it.type === 'landmark';
     const center = it => { const b = bboxOf(it); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
+    let msg = '';
     if (axis === 'h') {
       list.sort((a, b) => center(a).x - center(b).x);
       const avgCy = Math.round(list.reduce((s, i) => s + center(i).y, 0) / list.length);
-      list.forEach(it => { it.y = isRect(it) ? Math.round(avgCy - it.h / 2) : avgCy; });
-      if (list.length >= 3) {
-        const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
-        const totalW = list.reduce((s, i) => s + bboxOf(i).w, 0);
-        let gap = ((last.x + last.w) - first.x - totalW) / (list.length - 1);
-        if (gap < 16) gap = 22;
-        let cur = first.x;
-        list.forEach(it => {
-          const b = bboxOf(it);
-          it.x = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
-          cur += b.w + gap;
-        });
-        save(); draw(); toast(`已横向对齐并等距（净间距 ${Math.round(gap)}px）`);
-      } else {
-        save(); draw(); toast('已横向对齐到同一行');
-      }
+      let gapVal = null;
+      animateLayoutApply(list, () => {
+        list.forEach(it => { it.y = isRect(it) ? Math.round(avgCy - it.h / 2) : avgCy; });
+        if (list.length >= 3) {
+          const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
+          const totalW = list.reduce((s, i) => s + bboxOf(i).w, 0);
+          let gap = ((last.x + last.w) - first.x - totalW) / (list.length - 1);
+          if (gap < 16) gap = 22;
+          gapVal = Math.round(gap);
+          let cur = first.x;
+          list.forEach(it => {
+            const b = bboxOf(it);
+            it.x = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
+            cur += b.w + gap;
+          });
+          msg = `已横向对齐并等距（净间距 ${gapVal}px）`;
+        } else {
+          msg = '已横向对齐到同一行';
+        }
+      }, () => {
+        const nb = list.map(bboxOf);
+        const rowSegs = [];
+        for (let i = 0; i < nb.length - 1; i++) {
+          const g = Math.round(nb[i + 1].x - (nb[i].x + nb[i].w));
+          if (g >= 2) rowSegs.push({
+            x1: nb[i].x + nb[i].w, x2: nb[i + 1].x, y: avgCy, gap: g, equal: list.length >= 3,
+            bandTop: Math.min(nb[i].y, nb[i + 1].y), bandBot: Math.max(nb[i].y + nb[i].h, nb[i + 1].y + nb[i + 1].h)
+          });
+        }
+        const x0 = Math.min(...nb.map(b => b.x)) - 14, x1 = Math.max(...nb.map(b => b.x + b.w)) + 14;
+        flashGuides({ vGuides: [], hGuides: [{ v: avgCy, x0, x1, pts: nb.map(b => ({ x: b.x + b.w / 2, y: avgCy })) }], rowSegs, colSegs: [] }, 950);
+      });
     } else {
       list.sort((a, b) => center(a).y - center(b).y);
       const avgCx = Math.round(list.reduce((s, i) => s + center(i).x, 0) / list.length);
-      list.forEach(it => { it.x = isRect(it) ? Math.round(avgCx - it.w / 2) : avgCx; });
-      if (list.length >= 3) {
-        const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
-        const totalH = list.reduce((s, i) => s + bboxOf(i).h, 0);
-        let gap = ((last.y + last.h) - first.y - totalH) / (list.length - 1);
-        if (gap < 16) gap = 22;
-        let cur = first.y;
-        list.forEach(it => {
-          const b = bboxOf(it);
-          it.y = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
-          cur += b.h + gap;
-        });
-        save(); draw(); toast(`已纵向对齐并等距（净间距 ${Math.round(gap)}px）`);
-      } else {
-        save(); draw(); toast('已纵向对齐到同一列');
-      }
+      let gapVal = null;
+      animateLayoutApply(list, () => {
+        list.forEach(it => { it.x = isRect(it) ? Math.round(avgCx - it.w / 2) : avgCx; });
+        if (list.length >= 3) {
+          const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
+          const totalH = list.reduce((s, i) => s + bboxOf(i).h, 0);
+          let gap = ((last.y + last.h) - first.y - totalH) / (list.length - 1);
+          if (gap < 16) gap = 22;
+          gapVal = Math.round(gap);
+          let cur = first.y;
+          list.forEach(it => {
+            const b = bboxOf(it);
+            it.y = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
+            cur += b.h + gap;
+          });
+          msg = `已纵向对齐并等距（净间距 ${gapVal}px）`;
+        } else {
+          msg = '已纵向对齐到同一列';
+        }
+      }, () => {
+        const nb = list.map(bboxOf);
+        const colSegs = [];
+        for (let i = 0; i < nb.length - 1; i++) {
+          const g = Math.round(nb[i + 1].y - (nb[i].y + nb[i].h));
+          if (g >= 2) colSegs.push({
+            y1: nb[i].y + nb[i].h, y2: nb[i + 1].y, x: avgCx, gap: g, equal: list.length >= 3,
+            bandLeft: Math.min(nb[i].x, nb[i + 1].x), bandRight: Math.max(nb[i].x + nb[i].w, nb[i + 1].x + nb[i + 1].w)
+          });
+        }
+        const y0 = Math.min(...nb.map(b => b.y)) - 14, y1 = Math.max(...nb.map(b => b.y + b.h)) + 14;
+        flashGuides({ vGuides: [{ v: avgCx, y0, y1, pts: nb.map(b => ({ x: avgCx, y: b.y + b.h / 2 })) }], hGuides: [], rowSegs: [], colSegs }, 950);
+      });
     }
-  }
-
-  function continueSelectedStep() {
-    const lab = curLab();
-    const list = lab.items.filter(i => state.selectedIds.has(i.id));
-    if (list.length < 2) return;
-    pushHistory(lab);
-    haptic(6);
-    const center = it => { const b = bboxOf(it); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
-    const cxs = list.map(i => center(i).x), cys = list.map(i => center(i).y);
-    const spreadX = Math.max(...cxs) - Math.min(...cxs);
-    const spreadY = Math.max(...cys) - Math.min(...cys);
-    list.sort((a, b) => spreadX >= spreadY ? center(a).x - center(b).x : center(a).y - center(b).y);
-    const first = center(list[0]), last = center(list[list.length - 1]);
-    let stepX = (last.x - first.x) / (list.length - 1);
-    let stepY = (last.y - first.y) / (list.length - 1);
-    if (Math.abs(stepX) < 6) stepX = 0;
-    if (Math.abs(stepY) < 6) stepY = 0;
-    if (!stepX && !stepY) stepX = 80;
-    const tail = list[list.length - 1];
-    const nb = tail.type === 'bench'
-      ? { id: uid(), type: 'bench', label: tail.label || '实验台', x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), w: tail.w, h: tail.h }
-      : (tail.type === 'landmark'
-        ? { id: uid(), type: 'landmark', kind: tail.kind, label: tail.label, x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), w: tail.w, h: tail.h }
-        : { id: uid(), type: 'seat', x: Math.round(tail.x + stepX), y: Math.round(tail.y + stepY), clientId: null });
-    lab.items.push(nb);
-    popItemId = nb.id;
-    state.selectedIds.add(nb.id);
-    save(); draw(); updateHeaderStats();
-    toast('已按相同间距续排 +1');
+    toast(msg);
   }
 
   // iOS 长按 / 右键 快捷菜单（1秒拜访打卡、改状态、删元素）
@@ -2335,21 +2407,48 @@ function renderMap() {
     zoomAt(pan.s * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY, false);
   }, { passive: false });
 
-  // 对齐线 + 实时等距（Figma 风格）吸附
+  // Figma / Apple Freeform 风格：有限段参考线 + × 锚点 + 磁滞吸附 + 实验台环绕位 + 等距色带 + 尺寸吸附
   function itemLabel(o) {
     if (o.type === 'bench') return o.label || '实验台';
     if (o.type === 'landmark') return o.label || '地标';
     const c = o.clientId && curLab().clients[o.clientId];
     return c && c.name ? c.name : '空座位';
   }
-  function snapLines(excludeIds) {
+
+  function snapLines(excludeIds, itType, refBox) {
     const lab = curLab();
     const v = [], h = [];
+    const BENCH_ORBIT = 18;
     lab.items.forEach(o => {
       if (excludeIds && excludeIds.has(o.id)) return;
       const ob = bboxOf(o), n = itemLabel(o), t = o.type;
-      v.push({ v: ob.x, label: n + '·左', role: 'edge', type: t }, { v: ob.x + ob.w / 2, label: n + '·中', role: 'center', type: t }, { v: ob.x + ob.w, label: n + '·右', role: 'edge', type: t });
-      h.push({ v: ob.y, label: n + '·上', role: 'edge', type: t }, { v: ob.y + ob.h / 2, label: n + '·中', role: 'center', type: t }, { v: ob.y + ob.h, label: n + '·下', role: 'edge', type: t });
+      v.push(
+        { v: ob.x, label: n + '·左', role: 'edge', type: t, box: ob },
+        { v: ob.x + ob.w / 2, label: n + '·中', role: 'center', type: t, box: ob },
+        { v: ob.x + ob.w, label: n + '·右', role: 'edge', type: t, box: ob }
+      );
+      h.push(
+        { v: ob.y, label: n + '·上', role: 'edge', type: t, box: ob },
+        { v: ob.y + ob.h / 2, label: n + '·中', role: 'center', type: t, box: ob },
+        { v: ob.y + ob.h, label: n + '·下', role: 'edge', type: t, box: ob }
+      );
+      // 座位贴近实验台四边时，自动提供舒适的 18px 环绕落座参考线
+      if (itType === 'seat' && t === 'bench' && refBox) {
+        const nearX = refBox.x + refBox.w > ob.x - 70 && refBox.x < ob.x + ob.w + 70;
+        const nearY = refBox.y + refBox.h > ob.y - 70 && refBox.y < ob.y + ob.h + 70;
+        if (nearX) {
+          h.push(
+            { v: ob.y - BENCH_ORBIT - SEAT_R, label: n + '·上沿', role: 'orbit', type: 'bench', soft: true, box: ob },
+            { v: ob.y + ob.h + BENCH_ORBIT + SEAT_R, label: n + '·下沿', role: 'orbit', type: 'bench', soft: true, box: ob }
+          );
+        }
+        if (nearY) {
+          v.push(
+            { v: ob.x - BENCH_ORBIT - SEAT_R, label: n + '·左沿', role: 'orbit', type: 'bench', soft: true, box: ob },
+            { v: ob.x + ob.w + BENCH_ORBIT + SEAT_R, label: n + '·右沿', role: 'orbit', type: 'bench', soft: true, box: ob }
+          );
+        }
+      }
     });
     return { v, h };
   }
@@ -2365,23 +2464,31 @@ function renderMap() {
       .filter(ob => Math.min(ob.y + ob.h, b.y + b.h) - Math.max(ob.y, b.y) > -10)
       .sort((a, c) => a.x - c.x);
 
+    // 收集同行所有有效间距，支持相邻延展、居中插入、以及复用同行既有间距
+    const rowGaps = [];
     for (let i = 0; i < rowPeers.length - 1; i++) {
       const A = rowPeers[i], B = rowPeers[i + 1];
       const gap = B.x - (A.x + A.w);
       if (gap >= 4 && gap <= 480) {
-        const rightLeft = B.x + B.w + gap;
-        const eR = rightLeft - b.x;
+        rowGaps.push(gap);
+        const eR = (B.x + B.w + gap) - b.x;
         if (Math.abs(eR) < Math.abs(bestErrX)) { bestErrX = eR; eqX = { err: eR, gap: Math.round(gap), peers: rowPeers }; }
-        const leftLeft = A.x - gap - b.w;
-        const eL = leftLeft - b.x;
+        const eL = (A.x - gap - b.w) - b.x;
         if (Math.abs(eL) < Math.abs(bestErrX)) { bestErrX = eL; eqX = { err: eL, gap: Math.round(gap), peers: rowPeers }; }
       }
       if (gap >= b.w + 8) {
         const gMid = (gap - b.w) / 2;
-        const midLeft = A.x + A.w + gMid;
-        const eM = midLeft - b.x;
+        const eM = (A.x + A.w + gMid) - b.x;
         if (Math.abs(eM) < Math.abs(bestErrX)) { bestErrX = eM; eqX = { err: eM, gap: Math.round(gMid), peers: rowPeers }; }
       }
+    }
+    if (rowGaps.length) {
+      rowPeers.forEach(P => rowGaps.forEach(gap => {
+        const eR = (P.x + P.w + gap) - b.x;
+        if (Math.abs(eR) < Math.abs(bestErrX)) { bestErrX = eR; eqX = { err: eR, gap: Math.round(gap), peers: rowPeers }; }
+        const eL = (P.x - gap - b.w) - b.x;
+        if (Math.abs(eL) < Math.abs(bestErrX)) { bestErrX = eL; eqX = { err: eL, gap: Math.round(gap), peers: rowPeers }; }
+      }));
     }
 
     let eqY = null, bestErrY = TOL;
@@ -2390,28 +2497,35 @@ function renderMap() {
       .filter(ob => Math.min(ob.x + ob.w, b.x + b.w) - Math.max(ob.x, b.x) > -10)
       .sort((a, c) => a.y - c.y);
 
+    const colGaps = [];
     for (let i = 0; i < colPeers.length - 1; i++) {
       const A = colPeers[i], B = colPeers[i + 1];
       const gap = B.y - (A.y + A.h);
       if (gap >= 4 && gap <= 480) {
-        const botTop = B.y + B.h + gap;
-        const eB = botTop - b.y;
+        colGaps.push(gap);
+        const eB = (B.y + B.h + gap) - b.y;
         if (Math.abs(eB) < Math.abs(bestErrY)) { bestErrY = eB; eqY = { err: eB, gap: Math.round(gap), peers: colPeers }; }
-        const topTop = A.y - gap - b.h;
-        const eT = topTop - b.y;
+        const eT = (A.y - gap - b.h) - b.y;
         if (Math.abs(eT) < Math.abs(bestErrY)) { bestErrY = eT; eqY = { err: eT, gap: Math.round(gap), peers: colPeers }; }
       }
       if (gap >= b.h + 8) {
         const gMid = (gap - b.h) / 2;
-        const midTop = A.y + A.h + gMid;
-        const eM = midTop - b.y;
+        const eM = (A.y + A.h + gMid) - b.y;
         if (Math.abs(eM) < Math.abs(bestErrY)) { bestErrY = eM; eqY = { err: eM, gap: Math.round(gMid), peers: colPeers }; }
       }
+    }
+    if (colGaps.length) {
+      colPeers.forEach(P => colGaps.forEach(gap => {
+        const eB = (P.y + P.h + gap) - b.y;
+        if (Math.abs(eB) < Math.abs(bestErrY)) { bestErrY = eB; eqY = { err: eB, gap: Math.round(gap), peers: colPeers }; }
+        const eT = (P.y - gap - b.h) - b.y;
+        if (Math.abs(eT) < Math.abs(bestErrY)) { bestErrY = eT; eqY = { err: eT, gap: Math.round(gap), peers: colPeers }; }
+      }));
     }
     return { eqX, eqY };
   }
 
-  // 收集当前已对齐的整行 & 整列所有相邻元素间距（含等距高亮与实时距离提示）
+  // 收集当前已对齐的整行 & 整列所有相邻元素间距（含等距色带范围与实时距离标尺）
   function collectAlignedGaps(fb, itType, excludeIds, eqX, eqY) {
     const lab = curLab();
     const ALIGN_TOL = 6;
@@ -2425,8 +2539,10 @@ function renderMap() {
       Math.abs((a.x + a.w) - (b.x + b.w)) <= ALIGN_TOL;
 
     const filterPeers = (fn, fallback) => {
-      const same = lab.items.filter(o => !excludeIds.has(o.id) && o.type === itType).map(bboxOf).filter(ob => fn(ob, fb));
-      if (same.length) return same;
+      if (itType && itType !== 'group') {
+        const same = lab.items.filter(o => !excludeIds.has(o.id) && o.type === itType).map(bboxOf).filter(ob => fn(ob, fb));
+        if (same.length) return same;
+      }
       const any = lab.items.filter(o => !excludeIds.has(o.id)).map(bboxOf).filter(ob => fn(ob, fb));
       if (any.length) return any;
       return fallback || [];
@@ -2440,7 +2556,13 @@ function renderMap() {
       const raw = [];
       for (let i = 0; i < chain.length - 1; i++) {
         const gap = chain[i + 1].x - (chain[i].x + chain[i].w);
-        if (gap >= 2 && gap <= 600) raw.push({ x1: chain[i].x + chain[i].w, x2: chain[i + 1].x, y: yLine, gap: Math.round(gap) });
+        if (gap >= 2 && gap <= 600) {
+          raw.push({
+            x1: chain[i].x + chain[i].w, x2: chain[i + 1].x, y: yLine, gap: Math.round(gap),
+            bandTop: Math.min(chain[i].y, chain[i + 1].y),
+            bandBot: Math.max(chain[i].y + chain[i].h, chain[i + 1].y + chain[i + 1].h)
+          });
+        }
       }
       const allEq = raw.length >= 2 && raw.every(s => Math.abs(s.gap - raw[0].gap) <= 1);
       raw.forEach(s => {
@@ -2457,7 +2579,13 @@ function renderMap() {
       const raw = [];
       for (let i = 0; i < chain.length - 1; i++) {
         const gap = chain[i + 1].y - (chain[i].y + chain[i].h);
-        if (gap >= 2 && gap <= 600) raw.push({ y1: chain[i].y + chain[i].h, y2: chain[i + 1].y, x: xLine, gap: Math.round(gap) });
+        if (gap >= 2 && gap <= 600) {
+          raw.push({
+            y1: chain[i].y + chain[i].h, y2: chain[i + 1].y, x: xLine, gap: Math.round(gap),
+            bandLeft: Math.min(chain[i].x, chain[i + 1].x),
+            bandRight: Math.max(chain[i].x + chain[i].w, chain[i + 1].x + chain[i + 1].w)
+          });
+        }
       }
       const allEq = raw.length >= 2 && raw.every(s => Math.abs(s.gap - raw[0].gap) <= 1);
       raw.forEach(s => {
@@ -2468,132 +2596,269 @@ function renderMap() {
     return { rowSegs, colSegs };
   }
 
-  function snapTo(it, nx, ny) {
-    const exclude = new Set([it.id]);
-    const { v: vlines, h: hlines } = snapLines(exclude);
-    const TOL = 12 / pan.s;
-    const b0 = bboxOf(Object.assign({}, it, { x: nx, y: ny }));
-    const pickBest = (anchors, lines) => {
-      let bestScore = Infinity, bestD = 0, g = null, lbl = null;
-      anchors.forEach(a => lines.forEach(L => {
-        const d = L.v - a.v;
-        if (Math.abs(d) >= TOL) return;
-        // 同类元素优先对齐行列中心，避免座位圆心误吸到实验台边缘
-        let penalty = 0;
-        if (L.type !== it.type) penalty += 5;
-        if (L.role !== a.role) penalty += 3;
-        const score = Math.abs(d) + penalty;
-        if (score < bestScore) { bestScore = score; bestD = d; g = L.v; lbl = L.label; }
-      }));
-      return { d: bestD, g, lbl };
-    };
-    const vHit = pickBest(
-      [{ v: b0.x, role: 'edge' }, { v: b0.x + b0.w / 2, role: 'center' }, { v: b0.x + b0.w, role: 'edge' }],
-      vlines
-    );
-    const hHit = pickBest(
-      [{ v: b0.y, role: 'edge' }, { v: b0.y + b0.h / 2, role: 'center' }, { v: b0.y + b0.h, role: 'edge' }],
-      hlines
-    );
-    let gx = vHit.g, lx = vHit.lbl, bestV = vHit.d;
-    let gy = hHit.g, ly = hHit.lbl, bestH = hHit.d;
+  function buildFiniteGuide(axis, val, fb, lines, soft) {
+    if (val == null) return null;
+    const matched = lines.filter(L => Math.abs(L.v - val) <= 1 && !!L.soft === !!soft);
+    const boxes = matched.map(L => L.box).filter(Boolean);
+    boxes.push(fb);
+    if (axis === 'v') {
+      const y0 = Math.min(...boxes.map(b => b.y)) - 16;
+      const y1 = Math.max(...boxes.map(b => b.y + b.h)) + 16;
+      const pts = boxes.map(b => ({ x: val, y: b.y + b.h / 2 }));
+      return { v: val, y0, y1, soft: !!soft, pts };
+    } else {
+      const x0 = Math.min(...boxes.map(b => b.x)) - 16;
+      const x1 = Math.max(...boxes.map(b => b.x + b.w)) + 16;
+      const pts = boxes.map(b => ({ x: b.x + b.w / 2, y: val }));
+      return { v: val, x0, x1, soft: !!soft, pts };
+    }
+  }
 
-    // 先带入已吸附的跨轴坐标，再精确查找同排/同列等距位
-    const bCross = {
-      x: b0.x + (gx == null ? 0 : bestV),
-      y: b0.y + (gy == null ? 0 : bestH),
-      w: b0.w, h: b0.h
+  function snapToBox(b0, itType, excludeIds, useHysteresis = true, tolOverride = null) {
+    const { v: vlines, h: hlines } = snapLines(excludeIds, itType, b0);
+    const SNAP_IN = (tolOverride || 10) / pan.s;
+    const SNAP_OUT = (tolOverride ? tolOverride + 4 : 15) / pan.s;
+
+    const pickBest = (anchors, lines, lockVal) => {
+      let bestScore = Infinity, bestD = 0, g = null, lbl = null, soft = false;
+      anchors.forEach(a => lines.forEach(L => {
+        if (L.role === 'orbit' && a.role !== 'center') return;
+        const d = L.v - a.v;
+        const isLocked = useHysteresis && lockVal != null && Math.abs(L.v - lockVal) <= 1;
+        const lim = isLocked ? SNAP_OUT : SNAP_IN;
+        if (Math.abs(d) >= lim) return;
+        let penalty = 0;
+        if (L.role === 'orbit') penalty += 6.5;
+        else {
+          if (itType !== 'group' && L.type !== itType) penalty += 5;
+          if (L.role !== a.role) penalty += 3;
+        }
+        if (isLocked) penalty -= 2.5;
+        const score = Math.abs(d) + penalty;
+        if (score < bestScore) { bestScore = score; bestD = d; g = L.v; lbl = L.label; soft = !!L.soft; }
+      }));
+      return { d: bestD, g, lbl, soft };
     };
-    const { eqX } = findEqualSpacing({ x: b0.x, y: bCross.y, w: b0.w, h: b0.h }, it.type, exclude, TOL);
-    const { eqY } = findEqualSpacing({ x: bCross.x, y: b0.y, w: b0.w, h: b0.h }, it.type, exclude, TOL);
+
+    const vAnchors = [{ v: b0.x, role: 'edge' }, { v: b0.x + b0.w / 2, role: 'center' }, { v: b0.x + b0.w, role: 'edge' }];
+    const hAnchors = [{ v: b0.y, role: 'edge' }, { v: b0.y + b0.h / 2, role: 'center' }, { v: b0.y + b0.h, role: 'edge' }];
+    const vHit = pickBest(vAnchors, vlines, snapLock.vx);
+    const hHit = pickBest(hAnchors, hlines, snapLock.hy);
+    let gx = vHit.g, lx = vHit.lbl, bestV = vHit.d, softV = vHit.soft;
+    let gy = hHit.g, ly = hHit.lbl, bestH = hHit.d, softH = hHit.soft;
+
+    // 带入已吸附跨轴坐标再找同排/同列等距位
+    const bCross = { x: b0.x + (gx == null ? 0 : bestV), y: b0.y + (gy == null ? 0 : bestH), w: b0.w, h: b0.h };
+    const eqTol = SNAP_IN + 2 / pan.s;
+    const { eqX } = findEqualSpacing({ x: b0.x, y: bCross.y, w: b0.w, h: b0.h }, itType, excludeIds, eqTol);
+    const { eqY } = findEqualSpacing({ x: bCross.x, y: b0.y, w: b0.w, h: b0.h }, itType, excludeIds, eqTol);
 
     let dx = gx == null ? 0 : bestV;
     let dy = gy == null ? 0 : bestH;
     let usedEqX = null, usedEqY = null;
 
-    if (eqX && (gx == null || Math.abs(eqX.err) <= Math.abs(bestV) + 2)) {
+    if (eqX && (gx == null || softV || Math.abs(eqX.err) <= Math.abs(bestV) + 2.5)) {
       dx = eqX.err;
-      if (gx != null && Math.abs(eqX.err - bestV) > 1.5) { gx = null; lx = null; }
+      if (gx != null && Math.abs(eqX.err - bestV) > 1.5) { gx = null; lx = null; softV = false; }
       usedEqX = eqX;
     }
-    if (eqY && (gy == null || Math.abs(eqY.err) <= Math.abs(bestH) + 2)) {
+    if (eqY && (gy == null || softH || Math.abs(eqY.err) <= Math.abs(bestH) + 2.5)) {
       dy = eqY.err;
-      if (gy != null && Math.abs(eqY.err - bestH) > 1.5) { gy = null; ly = null; }
+      if (gy != null && Math.abs(eqY.err - bestH) > 1.5) { gy = null; ly = null; softH = false; }
       usedEqY = eqY;
     }
 
-    const fx = nx + dx, fy = ny + dy;
-    const fb = bboxOf(Object.assign({}, it, { x: fx, y: fy }));
-    const { rowSegs, colSegs } = collectAlignedGaps(fb, it.type, exclude, usedEqX, usedEqY);
+    if (useHysteresis) {
+      snapLock.vx = gx;
+      snapLock.hy = gy;
+    }
+
+    const fb = { x: b0.x + dx, y: b0.y + dy, w: b0.w, h: b0.h };
+    const { rowSegs, colSegs } = collectAlignedGaps(fb, itType, excludeIds, usedEqX, usedEqY);
+    const vGuides = gx != null ? [buildFiniteGuide('v', gx, fb, vlines, softV)] : [];
+    const hGuides = gy != null ? [buildFiniteGuide('h', gy, fb, hlines, softH)] : [];
 
     return {
-      x: fx, y: fy,
-      gx, gy, lx, ly,
+      dx, dy, gx, gy, lx, ly, softV, softH,
       dv: gx == null ? null : bestV,
       dh: gy == null ? null : bestH,
       eqX: usedEqX, eqY: usedEqY,
-      rowSegs, colSegs
+      vGuides, hGuides, rowSegs, colSegs
     };
+  }
+
+  function snapTo(it, nx, ny, useHysteresis = true, tolOverride = null) {
+    const b0 = bboxOf(Object.assign({}, it, { x: nx, y: ny }));
+    const res = snapToBox(b0, it.type, new Set([it.id]), useHysteresis, tolOverride);
+    return Object.assign(res, { x: nx + res.dx, y: ny + res.dy });
+  }
+
+  function snapResize(it, nw, nh) {
+    const lab = curLab();
+    const exclude = new Set([it.id]);
+    const { v: vlines, h: hlines } = snapLines(exclude, it.type);
+    const TOL = 10 / pan.s;
+    let bestV = TOL, gx = null, lx = null;
+    const rightEdge = it.x + nw;
+    vlines.forEach(L => { const d = L.v - rightEdge; if (Math.abs(d) < Math.abs(bestV)) { bestV = d; gx = L.v; lx = L.label; } });
+    let bestH = TOL, gy = null, ly = null;
+    const botEdge = it.y + nh;
+    hlines.forEach(L => { const d = L.v - botEdge; if (Math.abs(d) < Math.abs(bestH)) { bestH = d; gy = L.v; ly = L.label; } });
+
+    // 同宽 / 同高吸附（与其他实验台或地标快速对齐尺寸）
+    let eqW = null, eqH = null, bestW = TOL, bestHErr = TOL;
+    lab.items.forEach(o => {
+      if (o.id === it.id || (o.type !== 'bench' && o.type !== 'landmark')) return;
+      const dw = o.w - nw;
+      if (Math.abs(dw) < Math.abs(bestW)) { bestW = dw; eqW = { w: o.w, label: itemLabel(o) }; }
+      const dh = o.h - nh;
+      if (Math.abs(dh) < Math.abs(bestHErr)) { bestHErr = dh; eqH = { h: o.h, label: itemLabel(o) }; }
+    });
+
+    let fw = nw, fh = nh;
+    if (gx != null && (!eqW || Math.abs(bestV) <= Math.abs(bestW))) { fw = Math.max(48, Math.round(nw + bestV)); eqW = null; }
+    else if (eqW) { fw = Math.max(48, Math.round(eqW.w)); gx = null; lx = null; }
+
+    if (gy != null && (!eqH || Math.abs(bestH) <= Math.abs(bestHErr))) { fh = Math.max(36, Math.round(nh + bestH)); eqH = null; }
+    else if (eqH) { fh = Math.max(36, Math.round(eqH.h)); gy = null; ly = null; }
+
+    const fb = { x: it.x, y: it.y, w: fw, h: fh };
+    const vGuides = gx != null ? [buildFiniteGuide('v', gx, fb, vlines, false)] : [];
+    const hGuides = gy != null ? [buildFiniteGuide('h', gy, fb, hlines, false)] : [];
+    return { w: fw, h: fh, gx, gy, lx, ly, eqW, eqH, vGuides, hGuides, rowSegs: [], colSegs: [], sizeText: `${fw} × ${fh}` };
   }
 
   let lastBuzz = 0;
   function buzzSnap(s) {
-    const hit = s.gx != null || s.gy != null || s.eqX || s.eqY;
-    const key = [
+    const hit = s && (s.gx != null || s.gy != null || s.eqX || s.eqY || s.eqW || s.eqH);
+    const key = !s ? '' : [
       s.gx == null ? '' : 'v' + s.gx.toFixed(0),
       s.gy == null ? '' : 'h' + s.gy.toFixed(0),
       s.eqX ? 'ex' + s.eqX.gap : '',
-      s.eqY ? 'ey' + s.eqY.gap : ''
+      s.eqY ? 'ey' + s.eqY.gap : '',
+      s.eqW ? 'ew' + s.eqW.w : '',
+      s.eqH ? 'eh' + s.eqH.h : ''
     ].join('|');
     if (!hit) { lastBuzz = 0; buzzSnap.key = ''; return; }
     if (key === buzzSnap.key) return;
     const now = Date.now();
-    if (now - lastBuzz < 80) return;
+    if (now - lastBuzz < 75) return;
     buzzSnap.key = key; lastBuzz = now;
-    if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
+    if (navigator.vibrate) try { navigator.vibrate(7); } catch (e) {}
   }
 
   function showReadout(s) {
     const parts = [];
-    if (s && s.eqX) parts.push('横向等距 <b>' + s.eqX.gap + 'px</b>');
-    else if (s && s.gx != null && s.dv != null) parts.push('横 对齐 <b>' + esc(s.lx || '') + '</b>');
-    if (s && s.eqY) parts.push('纵向等距 <b>' + s.eqY.gap + 'px</b>');
-    else if (s && s.gy != null && s.dh != null) parts.push('纵 对齐 <b>' + esc(s.ly || '') + '</b>');
+    if (s && s.sizeText) {
+      parts.push('<span class="sr-blue">' + s.sizeText + '</span>');
+      if (s.eqW) parts.push('同宽 <b>' + esc(s.eqW.label) + '</b>');
+      else if (s.gx != null) parts.push('右边对齐 <b>' + esc(s.lx || '') + '</b>');
+      if (s.eqH) parts.push('同高 <b>' + esc(s.eqH.label) + '</b>');
+      else if (s.gy != null) parts.push('底边对齐 <b>' + esc(s.ly || '') + '</b>');
+    } else if (s) {
+      if (s.eqX) parts.push('横向等距 <b>' + s.eqX.gap + 'px</b>');
+      else if (s.gx != null) parts.push((s.softV ? '<span class="sr-blue">' : '<b>') + esc(s.lx || '') + (s.softV ? '</span>' : '</b>'));
+      if (s.eqY) parts.push('纵向等距 <b>' + s.eqY.gap + 'px</b>');
+      else if (s.gy != null) parts.push((s.softH ? '<span class="sr-blue">' : '<b>') + esc(s.ly || '') + (s.softH ? '</span>' : '</b>'));
+    }
     if (!parts.length) { if (readoutEl) { readoutEl.remove(); readoutEl = null; } return; }
     if (!readoutEl) { readoutEl = document.createElement('div'); readoutEl.className = 'snap-readout'; canvas.appendChild(readoutEl); }
-    readoutEl.innerHTML = '已吸附 · ' + parts.join(' · ');
+    readoutEl.innerHTML = parts.join(' · ');
   }
 
-  function showGuides(gx, gy, rowSegs, colSegs) {
-    const r = canvas.getBoundingClientRect();
-    const visL = -pan.x / pan.s, visT = -pan.y / pan.s, visW = r.width / pan.s, visH = r.height / pan.s;
-    if (gx != null) {
-      if (!guideV) { guideV = document.createElement('div'); guideV.className = 'guide v'; world.appendChild(guideV); }
-      guideV.style.left = gx + 'px'; guideV.style.top = visT + 'px'; guideV.style.height = visH + 'px';
-    } else if (guideV) { guideV.remove(); guideV = null; }
-    if (gy != null) {
-      if (!guideH) { guideH = document.createElement('div'); guideH.className = 'guide h'; world.appendChild(guideH); }
-      guideH.style.top = gy + 'px'; guideH.style.left = visL + 'px'; guideH.style.width = visW + 'px';
-    } else if (guideH) { guideH.remove(); guideH = null; }
-
+  function clearGuides() {
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
+    guideEls.forEach(el => el.remove()); guideEls = [];
     eqEls.forEach(el => el.remove()); eqEls = [];
-    const invScale = pan.s < 0.85 ? (1 / pan.s) * 0.85 : 1;
-    (rowSegs || []).forEach(seg => {
+    if (readoutEl) { readoutEl.remove(); readoutEl = null; }
+    snapLock = { vx: null, hy: null };
+  }
+
+  function showGuides(res) {
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
+    guideEls.forEach(el => el.remove()); guideEls = [];
+    eqEls.forEach(el => el.remove()); eqEls = [];
+    if (!res) return;
+
+    const lineW = clamp(1 / pan.s, 0.8, 2.6);
+    const tickS = clamp(9 / pan.s, 6, 20);
+    const badgeScale = pan.s < 0.88 ? clamp((1 / pan.s) * 0.78, 1, 1.65) : 1;
+    const xScale = pan.s < 0.9 ? clamp((1 / pan.s) * 0.85, 1, 1.8) : 1;
+
+    // 有限段对齐参考线 + × 锚点标记
+    (res.vGuides || []).filter(Boolean).forEach(g => {
+      const el = document.createElement('div');
+      el.className = 'guide v' + (g.soft ? ' soft' : '');
+      el.style.left = g.v + 'px';
+      el.style.top = g.y0 + 'px';
+      el.style.height = Math.max(8, g.y1 - g.y0) + 'px';
+      el.style.borderLeftWidth = lineW.toFixed(2) + 'px';
+      world.appendChild(el); guideEls.push(el);
+      (g.pts || []).forEach(p => {
+        const xm = document.createElement('div');
+        xm.className = 'guide-x' + (g.soft ? ' soft' : '');
+        xm.style.left = p.x + 'px'; xm.style.top = p.y + 'px';
+        xm.style.transform = `translate(-50%,-50%) scale(${xScale.toFixed(2)})`;
+        world.appendChild(xm); guideEls.push(xm);
+      });
+    });
+    (res.hGuides || []).filter(Boolean).forEach(g => {
+      const el = document.createElement('div');
+      el.className = 'guide h' + (g.soft ? ' soft' : '');
+      el.style.top = g.v + 'px';
+      el.style.left = g.x0 + 'px';
+      el.style.width = Math.max(8, g.x1 - g.x0) + 'px';
+      el.style.borderTopWidth = lineW.toFixed(2) + 'px';
+      world.appendChild(el); guideEls.push(el);
+      (g.pts || []).forEach(p => {
+        const xm = document.createElement('div');
+        xm.className = 'guide-x' + (g.soft ? ' soft' : '');
+        xm.style.left = p.x + 'px'; xm.style.top = p.y + 'px';
+        xm.style.transform = `translate(-50%,-50%) scale(${xScale.toFixed(2)})`;
+        world.appendChild(xm); guideEls.push(xm);
+      });
+    });
+
+    // 等距色带 + 标尺 + 紧凑数字胶囊
+    (res.rowSegs || []).forEach(seg => {
       const w = seg.x2 - seg.x1; if (w < 2) return;
+      if (seg.equal && seg.bandTop != null && seg.bandBot != null) {
+        const band = document.createElement('div');
+        band.className = 'eq-band';
+        band.style.left = seg.x1 + 'px'; band.style.top = seg.bandTop + 'px';
+        band.style.width = w + 'px'; band.style.height = Math.max(12, seg.bandBot - seg.bandTop) + 'px';
+        world.appendChild(band); eqEls.push(band);
+      }
       const d = document.createElement('div');
       d.className = 'eq-seg h' + (seg.equal ? '' : ' info');
       d.style.left = seg.x1 + 'px'; d.style.top = seg.y + 'px'; d.style.width = w + 'px';
-      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${seg.gap}px</span>`;
+      d.style.setProperty('--g-line', lineW.toFixed(2) + 'px');
+      d.style.setProperty('--g-tick', tickS.toFixed(1) + 'px');
+      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${badgeScale.toFixed(2)})">${seg.gap}</span>`;
       world.appendChild(d); eqEls.push(d);
     });
-    (colSegs || []).forEach(seg => {
+    (res.colSegs || []).forEach(seg => {
       const h = seg.y2 - seg.y1; if (h < 2) return;
+      if (seg.equal && seg.bandLeft != null && seg.bandRight != null) {
+        const band = document.createElement('div');
+        band.className = 'eq-band';
+        band.style.left = seg.bandLeft + 'px'; band.style.top = seg.y1 + 'px';
+        band.style.width = Math.max(12, seg.bandRight - seg.bandLeft) + 'px'; band.style.height = h + 'px';
+        world.appendChild(band); eqEls.push(band);
+      }
       const d = document.createElement('div');
       d.className = 'eq-seg v' + (seg.equal ? '' : ' info');
       d.style.left = seg.x + 'px'; d.style.top = seg.y1 + 'px'; d.style.height = h + 'px';
-      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${invScale.toFixed(2)})">${seg.gap}px</span>`;
+      d.style.setProperty('--g-line', lineW.toFixed(2) + 'px');
+      d.style.setProperty('--g-tick', tickS.toFixed(1) + 'px');
+      d.innerHTML = `<span class="eq-badge" style="transform:translate(-50%,-50%) scale(${badgeScale.toFixed(2)})">${seg.gap}</span>`;
       world.appendChild(d); eqEls.push(d);
     });
+  }
+
+  function flashGuides(res, ms = 900) {
+    showGuides(res);
+    flashTimer = setTimeout(() => { clearGuides(); }, ms);
   }
 
   const isUiOverlay = t => !!t.closest('.bottom-dock, .map-controls, .map-filter-bar, .bench-bar, .elem-popover');
@@ -2623,7 +2888,7 @@ function renderMap() {
         wx: (midX - pan.x) / pan.s, wy: (midY - pan.y) / pan.s
       };
       drag = null; groupDrag = null; panning = null; marquee = null; pendingPlace = null;
-      showGuides(null, null); showReadout(null);
+      clearGuides();
       return;
     }
 
@@ -2761,7 +3026,16 @@ function renderMap() {
       const dx = e.clientX - groupDrag.sx, dy = e.clientY - groupDrag.sy;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) groupDrag.moved = true;
       if (groupDrag.moved) {
-        const wx = dx / pan.s, wy = dy / pan.s;
+        let wx = dx / pan.s, wy = dy / pan.s;
+        if (state.snap) {
+          const movedBoxes = groupDrag.items.map(en => bboxOf(Object.assign({}, en.it, { x: en.ox + wx, y: en.oy + wy })));
+          const minX = Math.min(...movedBoxes.map(b => b.x)), maxX = Math.max(...movedBoxes.map(b => b.x + b.w));
+          const minY = Math.min(...movedBoxes.map(b => b.y)), maxY = Math.max(...movedBoxes.map(b => b.y + b.h));
+          const gBox = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+          const s = snapToBox(gBox, 'group', state.selectedIds, true);
+          wx += s.dx; wy += s.dy;
+          showGuides(s); buzzSnap(s); showReadout(s);
+        } else { clearGuides(); }
         groupDrag.items.forEach(entry => {
           entry.it.x = Math.round(entry.ox + wx);
           entry.it.y = Math.round(entry.oy + wy);
@@ -2772,41 +3046,18 @@ function renderMap() {
     }
     if (resizing) {
       const dx = (e.clientX - resizing.sx) / pan.s, dy = (e.clientY - resizing.sy) / pan.s;
-      const nw = Math.max(48, Math.round(resizing.ow + dx));
-      const nh = Math.max(36, Math.round(resizing.oh + dy));
+      let nw = Math.max(48, Math.round(resizing.ow + dx));
+      let nh = Math.max(36, Math.round(resizing.oh + dy));
+      if (state.snap) {
+        const rs = snapResize(resizing.it, nw, nh);
+        nw = rs.w; nh = rs.h;
+        showGuides(rs); buzzSnap(rs); showReadout(rs);
+      } else {
+        showGuides(null); showReadout({ sizeText: `${nw} × ${nh}` });
+      }
       if (nw !== resizing.ow || nh !== resizing.oh) resizing.changed = true;
       resizing.it.w = nw; resizing.it.h = nh;
       resizing.el.style.width = nw + 'px'; resizing.el.style.height = nh + 'px';
-      return;
-    }
-    if (benchDraw) {
-      if (benchDraw.pending) {
-        if (Math.abs(e.clientX - benchDraw.sx) < 5 && Math.abs(e.clientY - benchDraw.sy) < 5) return;
-        benchDraw.pending = false;
-        const tmp = document.createElement('div');
-        tmp.className = 'item bench resizing';
-        tmp.id = 'tmpBench';
-        tmp.textContent = '实验台';
-        world.appendChild(tmp);
-      }
-      const wp = screenToWorld(e.clientX, e.clientY), tmp = $('#tmpBench'); if (!tmp) return;
-      let mx = wp.x, my = wp.y;
-      if (state.snap) {
-        const { v: vlines, h: hlines } = snapLines(new Set());
-        const TOL = 10 / pan.s;
-        let gx = null, gy = null, lx = null, ly = null, bv = TOL, bh = TOL;
-        vlines.forEach(L => { const d = L.v - mx; if (Math.abs(d) < Math.abs(bv)) { bv = d; gx = L.v; lx = L.label; } });
-        hlines.forEach(L => { const d = L.v - my; if (Math.abs(d) < Math.abs(bh)) { bh = d; gy = L.v; ly = L.label; } });
-        if (gx != null) mx = gx;
-        if (gy != null) my = gy;
-        showGuides(gx, gy);
-        const ds = { gx, gy, lx, ly, dv: gx == null ? null : bv, dh: gy == null ? null : bh };
-        buzzSnap(ds); showReadout(ds);
-      } else { showGuides(null, null); showReadout(null); }
-      const x = Math.round(Math.min(benchDraw.x0, mx)), y = Math.round(Math.min(benchDraw.y0, my));
-      const w = Math.round(Math.abs(mx - benchDraw.x0)), h = Math.round(Math.abs(my - benchDraw.y0));
-      tmp.style.left = x + 'px'; tmp.style.top = y + 'px'; tmp.style.width = w + 'px'; tmp.style.height = h + 'px';
-      benchDraw.cur = { x, y, w, h };
       return;
     }
     if (drag) {
@@ -2819,11 +3070,11 @@ function renderMap() {
       if (drag.moved) {
         let nx = drag.ox + dx / pan.s, ny = drag.oy + dy / pan.s;
         if (state.snap) {
-          const s = snapTo(drag.it, nx, ny);
+          const s = snapTo(drag.it, nx, ny, true);
           nx = s.x; ny = s.y;
-          showGuides(s.gx, s.gy, s.rowSegs, s.colSegs);
+          showGuides(s);
           buzzSnap(s); showReadout(s);
-        } else { showGuides(null, null); showReadout(null); }
+        } else { clearGuides(); }
         drag.it.x = Math.round(nx); drag.it.y = Math.round(ny);
         drag.el.style.left = drag.it.x + 'px'; drag.el.style.top = drag.it.y + 'px';
       }
@@ -2856,7 +3107,15 @@ function renderMap() {
           if (pp.tool === 'seat') {
             pushHistory(lab);
             const it = { id: uid(), type: 'seat', x: Math.round(pp.wp.x), y: Math.round(pp.wp.y), clientId: null };
+            let snapped = null;
+            if (state.snap) {
+              snapped = snapTo(it, it.x, it.y, false, 14);
+              it.x = Math.round(snapped.x); it.y = Math.round(snapped.y);
+            }
             lab.items.push(it); popItemId = it.id; save(); draw(); updateHeaderStats(); haptic(6);
+            if (snapped && (snapped.vGuides.length || snapped.hGuides.length || snapped.rowSegs.length || snapped.colSegs.length)) {
+              flashGuides(snapped, 750);
+            }
           } else if (pp.tool === 'bench') {
             pushHistory(lab);
             const w = 260, h = 88;
@@ -2899,6 +3158,7 @@ function renderMap() {
     if (resizing) {
       resizing.el.classList.remove('resizing');
       const rs = resizing; resizing = null;
+      clearGuides();
       if (!cancelled && rs.changed) { pushHistory(lab, rs.preSnap); save(); }
       return;
     }
@@ -2930,6 +3190,7 @@ function renderMap() {
     }
     if (groupDrag) {
       const gd = groupDrag; groupDrag = null;
+      clearGuides();
       if (!cancelled) {
         if (gd.moved) { pushHistory(lab, gd.preSnap); save(); }
         else {
@@ -2940,29 +3201,10 @@ function renderMap() {
       } else draw();
       return;
     }
-    if (benchDraw) {
-      const cur = benchDraw.cur, wasPending = benchDraw.pending, x0 = benchDraw.x0, y0 = benchDraw.y0;
-      $('#tmpBench') && $('#tmpBench').remove();
-      benchDraw = null;
-      showGuides(null, null); showReadout(null);
-      if (!cancelled) {
-        if (wasPending) {
-          pushHistory(lab);
-          const w = 260, h = 88;
-          const nb = { id: uid(), type: 'bench', label: '实验台', x: Math.round(x0 - w / 2), y: Math.round(y0 - h / 2), w, h };
-          lab.items.push(nb); popItemId = nb.id; state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
-        } else if (cur && cur.w > 32 && cur.h > 22) {
-          pushHistory(lab);
-          const nb = { id: uid(), type: 'bench', label: '实验台', x: cur.x, y: cur.y, w: cur.w, h: cur.h };
-          lab.items.push(nb); popItemId = nb.id; state.selectedBenchId = nb.id; save(); draw(); updateHeaderStats(); haptic(6);
-        } else draw();
-      } else draw();
-      return;
-    }
     if (drag) {
       const d = drag; drag = null;
       d.el.classList.remove('dragging');
-      showGuides(null, null); showReadout(null);
+      clearGuides();
       if (!cancelled) {
         if (d.moved) { pushHistory(lab, d.preSnap); save(); }
         else if (d.it.type === 'seat') openClient(d.it.id, false);
