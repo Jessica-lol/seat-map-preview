@@ -87,7 +87,7 @@
     border-bottom-color: var(--border);
   }
   header.large-top.scrolled .head-title { opacity: 1; }
-  .head-title { flex: 1; min-width: 0; text-align: center; }
+  .head-title { flex: 1; min-width: 0; text-align: left; }
   .head-title h1 {
     font-size: 16.5px; font-weight: 600; margin: 0; letter-spacing: -.02em; color: var(--text);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -104,7 +104,7 @@
     flex: none; transition: background .16s, transform .16s var(--spring);
   }
   .icon-btn:active { transform: scale(.9); background: var(--fill-strong); }
-  .icon-btn.hidden { visibility: hidden; pointer-events: none; }
+  .icon-btn.hidden { display: none; }
   .icon-btn.primary-circle { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(0, 122, 255, .28); }
   .pill-btn {
     height: 32px; padding: 0 11px; border: 0; border-radius: 999px;
