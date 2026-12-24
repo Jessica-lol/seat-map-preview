@@ -1740,11 +1740,11 @@ function renderMap() {
   const tips = {
     select: '',
     box: '框选或点选多项 · 整组移动 / 等距 / 续排',
-    seat: '连续点空白放空位 · 点已有座位编辑资料',
-    bench: '轻点生成实验台，或按住拖出自定义尺寸',
-    door: '轻点画布放置「房门」地标，用于定位朝向',
-    window: '轻点画布放置「窗户」地标，支持拉伸与旋转',
-    zone: '轻点画布放置区域标识（如走廊、染色区）'
+    seat: '快速双击空白添加座位 · 按住拖动可移动画布 · 点已有座位编辑',
+    bench: '快速双击空白添加实验台 · 按住拖动可移动画布',
+    door: '快速双击空白放置「房门」· 按住拖动可移动画布',
+    window: '快速双击空白放置「窗户」· 按住拖动可移动画布',
+    zone: '快速双击空白放置区域标识 · 按住拖动可移动画布'
   };
 
   main.innerHTML = `
@@ -2642,8 +2642,8 @@ function renderMap() {
     const itemEl = e.target.closest('.item');
     const wp = screenToWorld(e.clientX, e.clientY);
 
-    // 连续布座 & 地标放置：延迟到 pointerup 落位，避免双指缩放首指落地时误放元素，拖动空白还可直接平移画布
-    if (state.tool === 'seat' || ((state.tool === 'door' || state.tool === 'window' || state.tool === 'zone') && !itemEl)) {
+    // 所有添加模式（座位/实验台/房门/窗户/标识）：按住拖动=平移画布，快速双击空白=添加元素
+    if (state.tool === 'seat' || elemTools.has(state.tool)) {
       try { canvas.setPointerCapture(e.pointerId); } catch {}
       pendingPlace = {
         id: e.pointerId,
@@ -2653,12 +2653,6 @@ function renderMap() {
         x0: pan.x, y0: pan.y,
         wp, moved: false
       };
-      return;
-    }
-
-    if (state.tool === 'bench' && !itemEl) {
-      try { canvas.setPointerCapture(e.pointerId); } catch {}
-      benchDraw = { x0: wp.x, y0: wp.y, sx: e.clientX, sy: e.clientY, pending: true };
       return;
     }
 
@@ -2732,7 +2726,10 @@ function renderMap() {
     }
     if (pendingPlace && pendingPlace.id === e.pointerId) {
       const dx = e.clientX - pendingPlace.sx, dy = e.clientY - pendingPlace.sy;
-      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) pendingPlace.moved = true;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        pendingPlace.moved = true;
+        lastAddTap = null;
+      }
       if (pendingPlace.moved) { pan.x = pendingPlace.x0 + dx; pan.y = pendingPlace.y0 + dy; applyZoom(); }
       return;
     }
@@ -2833,7 +2830,7 @@ function renderMap() {
     }
   });
 
-  let lastBlankTap = 0;
+  let lastBlankTap = 0, lastAddTap = null;
   function finishPointer(e, cancelled) {
     cancelLongPress();
     pointers.delete(e.pointerId);
@@ -2842,28 +2839,46 @@ function renderMap() {
       const pp = pendingPlace; pendingPlace = null;
       if (!cancelled && !pp.moved) {
         const lab = curLab();
-        if (pp.tool === 'seat') {
-          if (!pp.itemId) {
+        if (pp.tool === 'seat' && pp.itemId) {
+          lastAddTap = null;
+          const it = lab.items.find(i => i.id === pp.itemId);
+          if (it && it.type === 'seat') openClient(it.id, false);
+          return;
+        }
+        if (!pp.itemId) {
+          const now = Date.now();
+          const isDbl = lastAddTap && lastAddTap.tool === pp.tool && (now - lastAddTap.t) <= 340 && Math.hypot(pp.sx - lastAddTap.x, pp.sy - lastAddTap.y) <= 36;
+          if (!isDbl) {
+            lastAddTap = { t: now, x: pp.sx, y: pp.sy, tool: pp.tool };
+            return;
+          }
+          lastAddTap = null;
+          if (pp.tool === 'seat') {
             pushHistory(lab);
             const it = { id: uid(), type: 'seat', x: Math.round(pp.wp.x), y: Math.round(pp.wp.y), clientId: null };
             lab.items.push(it); popItemId = it.id; save(); draw(); updateHeaderStats(); haptic(6);
-          } else {
-            const it = lab.items.find(i => i.id === pp.itemId);
-            if (it && it.type === 'seat') openClient(it.id, false);
+          } else if (pp.tool === 'bench') {
+            pushHistory(lab);
+            const w = 260, h = 88;
+            const nb = { id: uid(), type: 'bench', label: '实验台', x: Math.round(pp.wp.x - w / 2), y: Math.round(pp.wp.y - h / 2), w, h };
+            lab.items.push(nb); popItemId = nb.id;
+            state.tool = 'select'; state.selectedBenchId = nb.id;
+            save(); haptic(6); renderMap();
+            toast('已添加实验台，可拖动改尺寸或排座');
+          } else if (pp.tool === 'door' || pp.tool === 'window' || pp.tool === 'zone') {
+            pushHistory(lab);
+            const presets = {
+              door: { label: '入口门', w: 68, h: 42 },
+              window: { label: '窗户', w: 130, h: 30 },
+              zone: { label: '通道', w: 104, h: 38 }
+            };
+            const pr = presets[pp.tool];
+            const it = { id: uid(), type: 'landmark', kind: pp.tool, label: pr.label, x: Math.round(pp.wp.x - pr.w / 2), y: Math.round(pp.wp.y - pr.h / 2), w: pr.w, h: pr.h };
+            lab.items.push(it); popItemId = it.id;
+            state.tool = 'select'; state.selectedBenchId = it.id;
+            save(); haptic(6); renderMap();
+            toast(`已放置「${pr.label}」，可拖动或旋转`);
           }
-        } else if (pp.tool === 'door' || pp.tool === 'window' || pp.tool === 'zone') {
-          pushHistory(lab);
-          const presets = {
-            door: { label: '入口门', w: 68, h: 42 },
-            window: { label: '窗户', w: 130, h: 30 },
-            zone: { label: '通道', w: 104, h: 38 }
-          };
-          const pr = presets[pp.tool];
-          const it = { id: uid(), type: 'landmark', kind: pp.tool, label: pr.label, x: Math.round(pp.wp.x - pr.w / 2), y: Math.round(pp.wp.y - pr.h / 2), w: pr.w, h: pr.h };
-          lab.items.push(it); popItemId = it.id;
-          state.tool = 'select'; state.selectedBenchId = it.id;
-          save(); haptic(6); renderMap();
-          toast(`已放置「${pr.label}」，可拖动或旋转`);
         }
       }
       return;
