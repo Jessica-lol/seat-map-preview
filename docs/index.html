@@ -402,20 +402,39 @@
   .ctrl-btn {
     width: 40px; height: 36px; border: 0; background: transparent; color: var(--text);
     cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 600; position: relative; transition: background .14s, opacity .15s, transform .14s var(--spring);
+    font-size: 11px; font-weight: 600; position: relative; transition: background .14s, opacity .15s;
   }
   .ctrl-btn + .ctrl-btn { border-top: .5px solid var(--border); }
-  .ctrl-btn:active:not(:disabled) { background: var(--fill); transform: scale(.9); }
+  .ctrl-btn:active:not(:disabled) { background: var(--fill); }
   .ctrl-btn:disabled { opacity: .32; cursor: default; }
-  .ctrl-btn.on { color: var(--primary); background: var(--primary-soft); }
+  .ctrl-btn.on { color: var(--primary); }
+  .snap-toggle {
+    width: 40px; padding: 6px 0 5px; border-radius: 14px; cursor: pointer;
+    background: var(--glass); backdrop-filter: saturate(180%) blur(22px); -webkit-backdrop-filter: saturate(180%) blur(22px);
+    border: .5px solid var(--border); box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, .85);
+    color: var(--text-3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 9.5px; font-weight: 600; line-height: 1.1; position: relative;
+    transition: color .16s, border-color .16s, background .16s, box-shadow .16s;
+  }
+  .snap-toggle::after {
+    content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%;
+    background: transparent; transition: background .16s;
+  }
+  .snap-toggle.on {
+    color: var(--primary);
+    background: rgba(255, 255, 255, .94);
+    border-color: rgba(0, 122, 255, .36);
+    box-shadow: 0 4px 12px rgba(0, 122, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .95);
+  }
+  .snap-toggle.on::after { background: var(--primary); }
   .zoom-pill {
     font-size: 10.5px; font-weight: 700; color: var(--text-2);
     background: var(--glass); backdrop-filter: saturate(180%) blur(18px);
     border: .5px solid var(--border); cursor: pointer;
     padding: 3px 8px; border-radius: 999px; box-shadow: var(--shadow-sm);
-    transition: transform .14s var(--spring), background .14s;
+    transition: background .14s;
   }
-  .zoom-pill:active { transform: scale(.92); background: var(--surface); }
+  .zoom-pill:active { background: var(--surface); }
 
   /* 底部悬浮 4 键液态玻璃 Dock（Apple Freeform 极简版） */
   .bottom-dock {
@@ -553,6 +572,19 @@
   .bench-bar button.accent { color: var(--primary); }
   .bench-bar button.del { color: var(--nontarget-text); }
   .bench-bar .sep { width: .5px; height: 15px; background: var(--border-strong); flex: none; }
+  .bench-bar.stacked {
+    flex-direction: column; align-items: stretch; gap: 3px;
+    border-radius: 18px; padding: 5px 6px; width: calc(100% - 28px); max-width: 368px;
+    overflow: hidden;
+  }
+  .bench-bar .bar-row { display: flex; align-items: center; justify-content: center; gap: 2px; }
+  .bench-bar .bar-row.align-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+  .bench-bar .bar-row.align-row button {
+    flex-direction: column; gap: 2px; padding: 5px 2px; border-radius: 11px;
+    font-size: 10px; font-weight: 600; color: var(--text-2); justify-content: center;
+  }
+  .bench-bar .bar-row.align-row button:active { background: var(--primary-soft); color: var(--primary); }
+  .bench-bar .bar-hsep { height: .5px; background: var(--border); margin: 1px 6px; }
 
   /* 画布元素：实验台 & 座位 */
   .item { position: absolute; touch-action: none; }
@@ -993,7 +1025,7 @@ const ICONS = {
   plus: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
   minus: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
   fit: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
-  magnet: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M6 15V6a2 2 0 0 1 2-2h1v8a3 3 0 0 0 6 0V4h1a2 2 0 0 1 2 2v9a6 6 0 0 1-12 0z"/></svg>',
+  magnet: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M5 13V6a1 1 0 0 1 1-1h3v8a3 3 0 0 0 6 0V5h3a1 1 0 0 1 1 1v7a7 7 0 0 1-14 0z"/><line x1="5" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="19" y2="9"/></svg>',
   camera: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   mic: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
   rotate: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
@@ -1011,7 +1043,13 @@ const ICONS = {
   win: '<svg class="ico sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="3" y1="12" x2="21" y2="12"/></svg>',
   tag: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg>',
   image: '<svg class="ico sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
-  check: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>'
+  check: '<svg class="ico sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+  alignLeft: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="4" y1="3" x2="4" y2="21"/><rect x="8" y="5" width="12" height="5" rx="1.2"/><rect x="8" y="14" width="8" height="5" rx="1.2"/></svg>',
+  alignCenterX: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="5" width="14" height="5" rx="1.2"/><rect x="8" y="14" width="8" height="5" rx="1.2"/></svg>',
+  alignRight: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="20" y1="3" x2="20" y2="21"/><rect x="4" y="5" width="12" height="5" rx="1.2"/><rect x="8" y="14" width="8" height="5" rx="1.2"/></svg>',
+  alignTop: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="4" x2="21" y2="4"/><rect x="5" y="8" width="5" height="12" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>',
+  alignCenterY: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><rect x="5" y="5" width="5" height="14" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>',
+  alignBottom: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="20" x2="21" y2="20"/><rect x="5" y="4" width="5" height="12" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>'
 };
 
 const haptic = (ms = 6) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
@@ -1728,8 +1766,8 @@ function renderMap() {
         </div>
         <div class="ctrl-group">
           <button class="ctrl-btn" id="zoomFit" title="适应全部元素">${ICONS.fit}</button>
-          <button class="ctrl-btn ${state.snap ? 'on' : ''}" id="snapToggle" title="对齐与等距吸附">${ICONS.magnet}</button>
         </div>
+        <button class="snap-toggle ${state.snap ? 'on' : ''}" id="snapToggle" type="button" title="对齐与等距吸附">${ICONS.magnet}<span>吸附</span></button>
         <button class="zoom-pill" id="zoomPct" type="button" title="点击适应全图">100%</button>
       </div>
       <div id="benchBarHost"></div>
@@ -1932,20 +1970,32 @@ function renderMap() {
     const host = $('#benchBarHost'); if (!host) return;
     const lab = curLab();
 
-    // 框选多选浮条
+    // 框选多选浮条（上排 6 向对齐 + 下排等距与批量操作）
     if (state.tool === 'box') {
       const sel = lab.items.filter(i => state.selectedIds.has(i.id));
       if (sel.length < 2) { host.innerHTML = ''; return; }
       host.innerHTML = `
-        <div class="bench-bar">
-          <button class="accent" id="mDistH">${ICONS.distH}横等距</button>
-          <span class="sep"></span>
-          <button class="accent" id="mDistV">${ICONS.distV}纵等距</button>
-          <span class="sep"></span>
-          <button id="mStep">${ICONS.addStep}续排+1</button>
-          <span class="sep"></span>
-          <button class="del" id="mDel">${ICONS.trash}删(${sel.length})</button>
+        <div class="bench-bar stacked">
+          <div class="bar-row align-row">
+            <button data-align="left" title="左对齐">${ICONS.alignLeft}<span>左对齐</span></button>
+            <button data-align="centerX" title="水平中心对齐">${ICONS.alignCenterX}<span>横居中</span></button>
+            <button data-align="right" title="右对齐">${ICONS.alignRight}<span>右对齐</span></button>
+            <button data-align="top" title="上对齐">${ICONS.alignTop}<span>上对齐</span></button>
+            <button data-align="centerY" title="垂直中心对齐">${ICONS.alignCenterY}<span>纵居中</span></button>
+            <button data-align="bottom" title="下对齐">${ICONS.alignBottom}<span>下对齐</span></button>
+          </div>
+          <div class="bar-hsep"></div>
+          <div class="bar-row">
+            <button class="accent" id="mDistH">${ICONS.distH}横等距</button>
+            <span class="sep"></span>
+            <button class="accent" id="mDistV">${ICONS.distV}纵等距</button>
+            <span class="sep"></span>
+            <button id="mStep">${ICONS.addStep}续排+1</button>
+            <span class="sep"></span>
+            <button class="del" id="mDel">${ICONS.trash}删(${sel.length})</button>
+          </div>
         </div>`;
+      host.querySelectorAll('[data-align]').forEach(btn => btn.onclick = () => alignSelected(btn.dataset.align));
       $('#mDistH').onclick = () => distributeSelected('h');
       $('#mDistV').onclick = () => distributeSelected('v');
       $('#mStep').onclick = () => continueSelectedStep();
@@ -1959,7 +2009,8 @@ function renderMap() {
         const delSet = new Set(sel.map(i => i.id));
         lab.items = lab.items.filter(i => !delSet.has(i.id));
         state.selectedIds.clear();
-        save(); draw(); updateHeaderStats(); toast(`已删除 ${sel.length} 项`);
+        save(); draw(); updateHeaderStats();
+        toast(`已删除 ${sel.length} 项`, { label: '撤销', fn: () => applyHistory('undo') });
       };
       return;
     }
@@ -2009,6 +2060,34 @@ function renderMap() {
       save(); draw(); updateHeaderStats(); haptic(7);
       toast(isBench ? '已删除实验台' : '已删除地标', { label: '撤销', fn: () => applyHistory('undo') });
     };
+  }
+
+  function alignSelected(mode) {
+    const lab = curLab();
+    const list = lab.items.filter(i => state.selectedIds.has(i.id));
+    if (list.length < 2) return;
+    pushHistory(lab);
+    haptic(6);
+    const isRect = it => it.type === 'bench' || it.type === 'landmark';
+    const boxes = list.map(it => ({ it, b: bboxOf(it) }));
+    const minX = Math.min(...boxes.map(o => o.b.x));
+    const maxX = Math.max(...boxes.map(o => o.b.x + o.b.w));
+    const minY = Math.min(...boxes.map(o => o.b.y));
+    const maxY = Math.max(...boxes.map(o => o.b.y + o.b.h));
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+
+    boxes.forEach(({ it, b }) => {
+      if (mode === 'left') it.x = isRect(it) ? Math.round(minX) : Math.round(minX + SEAT_R);
+      else if (mode === 'right') it.x = isRect(it) ? Math.round(maxX - b.w) : Math.round(maxX - SEAT_R);
+      else if (mode === 'centerX') it.x = isRect(it) ? Math.round(midX - b.w / 2) : Math.round(midX);
+      else if (mode === 'top') it.y = isRect(it) ? Math.round(minY) : Math.round(minY + SEAT_R);
+      else if (mode === 'bottom') it.y = isRect(it) ? Math.round(maxY - b.h) : Math.round(maxY - SEAT_R);
+      else if (mode === 'centerY') it.y = isRect(it) ? Math.round(midY - b.h / 2) : Math.round(midY);
+    });
+    save(); draw();
+    const labels = { left: '左对齐', centerX: '水平中心对齐', right: '右对齐', top: '上对齐', centerY: '垂直中心对齐', bottom: '下对齐' };
+    toast('已' + labels[mode]);
   }
 
   function distributeSelected(axis) {
