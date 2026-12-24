@@ -212,6 +212,10 @@
     color: var(--primary);
     display: flex; align-items: center; justify-content: center;
   }
+  .card-ico.bldg {
+    background: linear-gradient(145deg, rgba(88, 86, 214, .16), rgba(88, 86, 214, .08));
+    color: #5856d6;
+  }
   .card-ico.lab {
     background: linear-gradient(145deg, rgba(50, 173, 230, .18), rgba(0, 122, 255, .09));
     color: #0071e3;
@@ -240,6 +244,7 @@
     box-shadow: var(--shadow-sm), inset 0 0 0 .5px var(--border);
     transition: transform .16s var(--spring);
   }
+  .icon-preview.bldg { background: linear-gradient(145deg, rgba(88, 86, 214, .16), rgba(88, 86, 214, .08)); color: #5856d6; }
   .icon-preview.lab { background: linear-gradient(145deg, rgba(50, 173, 230, .18), rgba(0, 122, 255, .09)); color: #0071e3; }
   .icon-preview:active { transform: scale(.94); }
   .icon-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -276,6 +281,36 @@
   }
   .card-act:active { background: var(--fill); color: var(--text); }
   .card-act.danger:active { background: var(--nontarget-soft); color: var(--nontarget); }
+
+  /* 列表自定义排序态（Apple 编辑重排） */
+  .card.sorting { cursor: default; }
+  .card.sorting:active { transform: none; background: var(--surface); }
+  .card.sort-dragging {
+    position: relative; z-index: 15;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .14), 0 0 0 1.5px rgba(0, 122, 255, .36);
+    background: rgba(255, 255, 255, .98);
+    transition: box-shadow .16s;
+  }
+  .sort-controls { display: flex; align-items: center; gap: 3px; flex: none; }
+  .sort-step {
+    width: 28px; height: 28px; border: 0; border-radius: 8px;
+    background: var(--fill); color: var(--text-2);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .sort-step:disabled { opacity: .28; cursor: default; }
+  .sort-step:not(:disabled):active { background: var(--primary-soft); color: var(--primary); }
+  .drag-handle {
+    width: 34px; height: 34px; border-radius: 9px; margin-left: 2px;
+    color: var(--text-3); display: flex; align-items: center; justify-content: center;
+    touch-action: none; cursor: grab; user-select: none;
+  }
+  .drag-handle:active { color: var(--primary); background: var(--primary-soft); cursor: grabbing; }
+  .text-action.done-pill {
+    background: var(--primary); color: #fff; padding: 4px 11px; border-radius: 999px; font-size: 12.5px;
+  }
+  .sort-tip {
+    font-size: 12px; color: var(--text-2); margin: -2px 4px 10px;
+  }
 
   /* 搜索结果命中客户 */
   .hit-group-title { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 14px 4px 8px; }
@@ -1086,7 +1121,12 @@ const ICONS = {
   alignRight: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="20" y1="3" x2="20" y2="21"/><rect x="4" y="5" width="12" height="5" rx="1.2"/><rect x="8" y="14" width="8" height="5" rx="1.2"/></svg>',
   alignTop: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="4" x2="21" y2="4"/><rect x="5" y="8" width="5" height="12" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>',
   alignCenterY: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><rect x="5" y="5" width="5" height="14" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>',
-  alignBottom: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="20" x2="21" y2="20"/><rect x="5" y="4" width="5" height="12" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>'
+  alignBottom: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="3" y1="20" x2="21" y2="20"/><rect x="5" y="4" width="5" height="12" rx="1.2"/><rect x="14" y="8" width="5" height="8" rx="1.2"/></svg>',
+  school: '<svg class="ico" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"/></svg>',
+  sort: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M7 15l5 5 5-5"/><path d="M7 9l5-5 5 5"/></svg>',
+  grip: '<svg class="ico sm" viewBox="0 0 24 24"><line x1="5" y1="8" x2="19" y2="8"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="16" x2="19" y2="16"/></svg>',
+  arrowUp: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>',
+  arrowDown: '<svg class="ico sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
 };
 
 const haptic = (ms = 6) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
@@ -1172,47 +1212,82 @@ function demo() {
   const c1 = uid(), c2 = uid(), c3 = uid();
   return {
     units: [{
-      id: uid(), name: '示例：某大学生命科学学院', note: '3楼、4楼病理与分子实验室',
-      labs: [{
-        id: uid(), name: '302 分子实验室', coord: 'px',
-        items: [
-          { id: uid(), type: 'landmark', kind: 'door', label: '入口门', x: -34, y: 300, w: 68, h: 42 },
-          { id: uid(), type: 'landmark', kind: 'window', label: '南向窗', x: 586, y: 240, w: 30, h: 180 },
-          { id: uid(), type: 'bench', label: '1号染色实验台', x: 64, y: 192, w: 320, h: 96 },
-          { id: uid(), type: 'bench', label: '2号通用实验台', x: 64, y: 444, w: 320, h: 96 },
-          { id: uid(), type: 'bench', label: '靠窗切片台', x: 460, y: 150, w: 100, h: 390 },
-          { id: uid(), type: 'seat', x: 128, y: 144, clientId: c1 },
-          { id: uid(), type: 'seat', x: 224, y: 144, clientId: c2 },
-          { id: uid(), type: 'seat', x: 320, y: 144, clientId: c3 },
-          { id: uid(), type: 'seat', x: 128, y: 336, clientId: null },
-          { id: uid(), type: 'seat', x: 416, y: 345, clientId: null }
-        ],
-        clients: {
-          [c1]: { id: c1, name: '张三', grade: '研二', group: '王老师组', target: 'target', phone: '13800000000', memo: '做病理切片，下游要跑免疫组化', photos: [], visits: [{ date: '2026-12-20', note: '第一次拜访，有兴趣，让下周带试用装再找他', photos: [], audio: null }] },
-          [c2]: { id: c2, name: '李四', grade: '研一', group: '王老师组', target: 'nontarget', phone: '', memo: '只做生信计算，不采购染色试剂', photos: [], visits: [{ date: '2026-12-18', note: '确认非目标群体，后续不用再跑', photos: [], audio: null }] },
-          [c3]: { id: c3, name: '赵敏', grade: '博一', group: '陈老师组', target: 'unknown', phone: '', memo: '刚进组，下个月定实验方案', photos: [], visits: [] }
+      id: uid(), name: '示例：某大学', note: '主校区生命与医学部',
+      buildings: [
+        {
+          id: uid(), name: '生命科学学院', note: '3楼、4楼病理与分子实验室',
+          labs: [
+            {
+              id: uid(), name: '302 分子实验室', coord: 'px',
+              items: [
+                { id: uid(), type: 'landmark', kind: 'door', label: '入口门', x: -34, y: 300, w: 68, h: 42 },
+                { id: uid(), type: 'landmark', kind: 'window', label: '南向窗', x: 586, y: 240, w: 30, h: 180 },
+                { id: uid(), type: 'bench', label: '1号染色实验台', x: 64, y: 192, w: 320, h: 96 },
+                { id: uid(), type: 'bench', label: '2号通用实验台', x: 64, y: 444, w: 320, h: 96 },
+                { id: uid(), type: 'bench', label: '靠窗切片台', x: 460, y: 150, w: 100, h: 390 },
+                { id: uid(), type: 'seat', x: 128, y: 144, clientId: c1 },
+                { id: uid(), type: 'seat', x: 224, y: 144, clientId: c2 },
+                { id: uid(), type: 'seat', x: 320, y: 144, clientId: c3 },
+                { id: uid(), type: 'seat', x: 128, y: 336, clientId: null },
+                { id: uid(), type: 'seat', x: 416, y: 345, clientId: null }
+              ],
+              clients: {
+                [c1]: { id: c1, name: '张三', grade: '研二', group: '王老师组', target: 'target', phone: '13800000000', memo: '做病理切片，下游要跑免疫组化', photos: [], visits: [{ date: '2026-12-20', note: '第一次拜访，有兴趣，让下周带试用装再找他', photos: [], audio: null }] },
+                [c2]: { id: c2, name: '李四', grade: '研一', group: '王老师组', target: 'nontarget', phone: '', memo: '只做生信计算，不采购染色试剂', photos: [], visits: [{ date: '2026-12-18', note: '确认非目标群体，后续不用再跑', photos: [], audio: null }] },
+                [c3]: { id: c3, name: '赵敏', grade: '博一', group: '陈老师组', target: 'unknown', phone: '', memo: '刚进组，下个月定实验方案', photos: [], visits: [] }
+              }
+            },
+            {
+              id: uid(), name: '405 病理切片自习室', coord: 'px',
+              items: [
+                { id: uid(), type: 'bench', label: '东侧长桌', x: 80, y: 220, w: 320, h: 88 },
+                { id: uid(), type: 'seat', x: 144, y: 176, clientId: null },
+                { id: uid(), type: 'seat', x: 240, y: 176, clientId: null },
+                { id: uid(), type: 'seat', x: 336, y: 176, clientId: null }
+              ],
+              clients: {}
+            }
+          ]
+        },
+        {
+          id: uid(), name: '基础医学院实验楼', note: '东区2号科研楼',
+          labs: []
         }
-      }]
+      ]
     }]
   };
 }
 
 function migrateDb(d) {
   let changed = false;
-  (d.units || []).forEach(u => (u.labs || []).forEach(l => {
-    if (l.coord !== 'px') {
-      (l.items || []).forEach(it => {
-        it.x = Math.round((it.x || 0) / 100 * LEGACY_W);
-        it.y = Math.round((it.y || 0) / 100 * LEGACY_H);
-        if (it.type === 'bench') {
-          it.w = Math.max(48, Math.round((it.w || 30) / 100 * LEGACY_W));
-          it.h = Math.max(36, Math.round((it.h || 12) / 100 * LEGACY_H));
-        }
-      });
-      l.coord = 'px';
+  (d.units || []).forEach(u => {
+    // 兼容旧版 3 级结构（单位 -> 实验室）：自动包进楼栋/学院层
+    if (!Array.isArray(u.buildings)) {
+      const oldLabs = Array.isArray(u.labs) ? u.labs : [];
+      u.buildings = oldLabs.length
+        ? [{ id: uid(), name: '默认学院 / 楼栋', note: '', labs: oldLabs }]
+        : [];
+      delete u.labs;
       changed = true;
     }
-  }));
+    u.buildings.forEach(b => {
+      if (!Array.isArray(b.labs)) { b.labs = []; changed = true; }
+      b.labs.forEach(l => {
+        if (l.coord !== 'px') {
+          (l.items || []).forEach(it => {
+            it.x = Math.round((it.x || 0) / 100 * LEGACY_W);
+            it.y = Math.round((it.y || 0) / 100 * LEGACY_H);
+            if (it.type === 'bench') {
+              it.w = Math.max(48, Math.round((it.w || 30) / 100 * LEGACY_W));
+              it.h = Math.max(36, Math.round((it.h || 12) / 100 * LEGACY_H));
+            }
+          });
+          l.coord = 'px';
+          changed = true;
+        }
+      });
+    });
+  });
   return changed;
 }
 
@@ -1243,8 +1318,8 @@ function save() {
 }
 
 const state = {
-  view: 'units', unitId: null, labId: null,
-  tool: 'select', snap: true, filter: 'all',
+  view: 'units', unitId: null, buildingId: null, labId: null,
+  tool: 'select', snap: true, filter: 'all', sorting: false,
   selectedBenchId: null, selectedIds: new Set(), highlightSeatId: null,
   query: '', zoom: { s: 1, x: 0, y: 0 }, needsFit: true,
   history: new Map()
@@ -1292,7 +1367,14 @@ function applyHistory(dir) {
 }
 
 function curUnit() { return db.units.find(u => u.id === state.unitId); }
-function curLab() { return curUnit() && curUnit().labs.find(l => l.id === state.labId); }
+function curBuilding() {
+  const u = curUnit();
+  return u && (u.buildings || []).find(b => b.id === state.buildingId);
+}
+function curLab() {
+  const b = curBuilding();
+  return b && (b.labs || []).find(l => l.id === state.labId);
+}
 
 function labStats(lab) {
   let target = 0, nontarget = 0, unknown = 0, vacant = 0, benches = 0, latest = '';
@@ -1309,9 +1391,9 @@ function labStats(lab) {
   return { target, nontarget, unknown, vacant, seats: target + nontarget + unknown + vacant, benches, latest };
 }
 
-function unitStats(unit) {
-  const s = { target: 0, nontarget: 0, unknown: 0, vacant: 0, seats: 0, latest: '' };
-  unit.labs.forEach(l => {
+function buildingStats(b) {
+  const s = { target: 0, nontarget: 0, unknown: 0, vacant: 0, seats: 0, labs: (b.labs || []).length, latest: '' };
+  (b.labs || []).forEach(l => {
     const ls = labStats(l);
     s.target += ls.target; s.nontarget += ls.nontarget; s.unknown += ls.unknown;
     s.vacant += ls.vacant; s.seats += ls.seats;
@@ -1320,11 +1402,24 @@ function unitStats(unit) {
   return s;
 }
 
-/* ---------- 主视图路由（含 Apple 轻推入转场） ---------- */
+function unitStats(unit) {
+  const s = { target: 0, nontarget: 0, unknown: 0, vacant: 0, seats: 0, buildings: (unit.buildings || []).length, labs: 0, latest: '' };
+  (unit.buildings || []).forEach(b => {
+    const bs = buildingStats(b);
+    s.target += bs.target; s.nontarget += bs.nontarget; s.unknown += bs.unknown;
+    s.vacant += bs.vacant; s.seats += bs.seats; s.labs += bs.labs;
+    if (bs.latest > s.latest) s.latest = bs.latest;
+  });
+  return s;
+}
+
+/* ---------- 主视图路由（4级：单位 → 楼栋/学院 → 实验室/自习室 → 座位图） ---------- */
 function render(navDir) {
-  const u = curUnit(), l = curLab();
-  if (state.view === 'labs' && !u) state.view = 'units';
-  if (state.view === 'map' && !l) state.view = 'labs';
+  if (navDir) state.sorting = false;
+  const u = curUnit(), b = curBuilding(), l = curLab();
+  if (state.view === 'buildings' && !u) state.view = 'units';
+  if (state.view === 'labs' && !b) state.view = u ? 'buildings' : 'units';
+  if (state.view === 'map' && !l) state.view = b ? 'labs' : (u ? 'buildings' : 'units');
   const main = $('#main');
   main.classList.toggle('map-mode', state.view === 'map');
   main.classList.remove('push-in', 'pop-in');
@@ -1335,14 +1430,15 @@ function render(navDir) {
   if (state.view === 'map') return renderMap();
 
   $('#back').classList.toggle('hidden', state.view === 'units');
-  $('#addTopBtn').style.display = '';
+  $('#addTopBtn').style.display = state.sorting ? 'none' : '';
   $('#pngBtn').style.display = 'none';
   $('#backupBtn').style.display = '';
   $('#appHeader').classList.add('large-top');
   $('#appHeader').classList.remove('scrolled');
-  main.scrollTop = 0;
+  if (navDir) main.scrollTop = 0;
 
   if (state.view === 'units') renderUnits();
+  else if (state.view === 'buildings') renderBuildings();
   else if (state.view === 'labs') renderLabs();
 }
 
@@ -1353,17 +1449,107 @@ $('#main').addEventListener('scroll', () => {
   }
 }, { passive: true });
 
+/* ---------- 通用自定义排序（支持拖拽把手 + 上下微调） ---------- */
+function renderSortControls(idx, len) {
+  return `
+    <div class="sort-controls">
+      <button class="sort-step" data-move="-1" ${idx === 0 ? 'disabled' : ''} title="上移">${ICONS.arrowUp}</button>
+      <button class="sort-step" data-move="1" ${idx === len - 1 ? 'disabled' : ''} title="下移">${ICONS.arrowDown}</button>
+      <div class="drag-handle" title="按住上下拖动排序">${ICONS.grip}</div>
+    </div>`;
+}
+
+function bindSortableList(listEl, arr, rerender) {
+  if (!listEl || !state.sorting) return;
+  listEl.querySelectorAll('.sort-step').forEach(btn => btn.onclick = e => {
+    e.stopPropagation();
+    const card = btn.closest('.card');
+    const id = card.dataset.id;
+    const idx = arr.findIndex(x => x.id === id);
+    const delta = +btn.dataset.move;
+    const ni = idx + delta;
+    if (idx < 0 || ni < 0 || ni >= arr.length) return;
+    [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
+    haptic(5); save(); rerender();
+  });
+
+  listEl.querySelectorAll('.drag-handle').forEach(handle => {
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = handle.closest('.card');
+      if (!card) return;
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      const pid = e.pointerId;
+      let anchorY = e.clientY;
+      card.classList.add('sort-dragging');
+      haptic(8);
+
+      const onMove = ev => {
+        if (ev.pointerId !== pid) return;
+        const dy = ev.clientY - anchorY;
+        card.style.transform = `translateY(${dy}px) scale(1.015)`;
+        const cr = card.getBoundingClientRect();
+        const midY = cr.top + cr.height / 2;
+
+        const prev = card.previousElementSibling;
+        if (prev && prev.classList.contains('card')) {
+          const pr = prev.getBoundingClientRect();
+          if (midY < pr.top + pr.height * 0.55) {
+            const beforeTop = card.offsetTop;
+            listEl.insertBefore(card, prev);
+            const idx = arr.findIndex(x => x.id === card.dataset.id);
+            if (idx > 0) [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+            anchorY += (card.offsetTop - beforeTop);
+            card.style.transform = `translateY(${ev.clientY - anchorY}px) scale(1.015)`;
+            haptic(5);
+            return;
+          }
+        }
+        const next = card.nextElementSibling;
+        if (next && next.classList.contains('card')) {
+          const nr = next.getBoundingClientRect();
+          if (midY > nr.top + nr.height * 0.45) {
+            const beforeTop = card.offsetTop;
+            listEl.insertBefore(next, card);
+            const idx = arr.findIndex(x => x.id === card.dataset.id);
+            if (idx >= 0 && idx < arr.length - 1) [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+            anchorY += (card.offsetTop - beforeTop);
+            card.style.transform = `translateY(${ev.clientY - anchorY}px) scale(1.015)`;
+            haptic(5);
+          }
+        }
+      };
+
+      const onUp = ev => {
+        if (ev.pointerId !== pid) return;
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+        card.classList.remove('sort-dragging');
+        card.style.transform = '';
+        save();
+        rerender();
+      };
+
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+  });
+}
+
 function collectFollowups() {
   const list = [];
-  db.units.forEach(u => u.labs.forEach(l => {
+  db.units.forEach(u => (u.buildings || []).forEach(b => (b.labs || []).forEach(l => {
     l.items.forEach(it => {
       if (it.type !== 'seat' || !it.clientId) return;
       const c = l.clients[it.clientId];
       if (!c || c.target !== 'target') return;
       const age = visitAgeInfo(c);
-      list.push({ unit: u, lab: l, seat: it, client: c, age });
+      list.push({ unit: u, building: b, lab: l, seat: it, client: c, age });
     });
-  }));
+  })));
   // 优先展示从未拜访或间隔天数最久的目标客户
   list.sort((a, b) => {
     const da = a.age.days == null ? 9999 : a.age.days;
@@ -1378,44 +1564,51 @@ function renderUnits() {
   $('#headSub').textContent = '';
   const main = $('#main');
   const q = state.query.trim().toLowerCase();
+  if (q && state.sorting) state.sorting = false;
+  if (db.units.length <= 1 && state.sorting) state.sorting = false;
 
-  let totalLabs = 0, totalTargets = 0, totalClients = 0;
+  let totalBuildings = 0, totalLabs = 0, totalTargets = 0, totalClients = 0;
   db.units.forEach(u => {
-    totalLabs += u.labs.length;
     const s = unitStats(u);
+    totalBuildings += s.buildings;
+    totalLabs += s.labs;
     totalTargets += s.target;
     totalClients += s.target + s.nontarget + s.unknown;
   });
 
   const matchedUnits = db.units.filter(u =>
     !q || u.name.toLowerCase().includes(q) || (u.note || '').toLowerCase().includes(q) ||
-    u.labs.some(l => l.name.toLowerCase().includes(q))
+    (u.buildings || []).some(b =>
+      b.name.toLowerCase().includes(q) || (b.note || '').toLowerCase().includes(q) ||
+      (b.labs || []).some(l => l.name.toLowerCase().includes(q))
+    )
   );
   const matchedClients = [];
   if (q) {
-    db.units.forEach(u => u.labs.forEach(l => {
+    db.units.forEach(u => (u.buildings || []).forEach(b => (b.labs || []).forEach(l => {
       l.items.forEach(it => {
         if (it.type !== 'seat' || !it.clientId) return;
         const c = l.clients[it.clientId]; if (!c) return;
         const hay = [c.name, c.group, c.grade, c.memo, c.phone].join(' ').toLowerCase();
-        if (hay.includes(q)) matchedClients.push({ unit: u, lab: l, seat: it, client: c });
+        if (hay.includes(q)) matchedClients.push({ unit: u, building: b, lab: l, seat: it, client: c });
       });
-    }));
+    })));
   }
-  const followups = !q ? collectFollowups() : [];
+  const followups = !q && !state.sorting ? collectFollowups() : [];
 
   main.innerHTML = `
     <div class="large-title-wrap">
       <h2 class="large-title">座位拜访地图</h2>
     </div>
+    ${!state.sorting ? `
     <div class="search-wrap">
       ${ICONS.search}
-      <input id="qInput" value="${esc(state.query)}" placeholder="搜索单位、实验室、客户姓名或课题组">
+      <input id="qInput" value="${esc(state.query)}" placeholder="搜索单位、楼栋学院、实验室或客户">
       <button class="search-clear ${q ? 'show' : ''}" id="qClear" aria-label="清空">✕</button>
-    </div>
-    ${!q ? `
+    </div>` : ''}
+    ${!q && !state.sorting ? `
       <div class="summary-strip">
-        <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalLabs} 实验室</div></div>
+        <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalBuildings} 院楼 / ${totalLabs} 室</div></div>
         <div class="stat-box"><div class="num green">${totalTargets}</div><div class="lbl">目标客户</div></div>
         <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
       </div>
@@ -1423,12 +1616,12 @@ function renderUnits() {
         <div class="sec-bar"><span>待跟进目标（${followups.length}）</span></div>
         <div class="followup-rail">
           ${followups.map(f => `
-            <div class="followup-card" data-u="${f.unit.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
+            <div class="followup-card" data-u="${f.unit.id}" data-b="${f.building.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
               <div class="followup-top">
                 <div class="followup-dot">${esc(f.client.name ? f.client.name.slice(-2) : '?')}</div>
                 <div class="followup-name">${esc(f.client.name || '未命名')}</div>
               </div>
-              <div class="followup-meta">${esc(f.lab.name)}${f.client.group ? ' · ' + esc(f.client.group) : ''}</div>
+              <div class="followup-meta">${esc(f.building.name)} · ${esc(f.lab.name)}</div>
               <span class="followup-tag ${f.age.due ? 'due' : ''}">${f.age.due ? '建议回访 · ' : ''}${esc(f.age.text || '目标')}</span>
             </div>`).join('')}
         </div>` : ''}` : ''}
@@ -1436,54 +1629,62 @@ function renderUnits() {
       <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
       <div class="card-list">
         ${matchedClients.map(h => `
-          <div class="card hit-client" data-u="${h.unit.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
+          <div class="card hit-client" data-u="${h.unit.id}" data-b="${h.building.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
             <div class="hit-avatar ${h.client.target}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
             <div class="grow">
               <div class="name">${esc(h.client.name || '未命名')}${h.client.group ? ' · ' + esc(h.client.group) : ''}</div>
-              <div class="sub">${esc(h.unit.name)} / ${esc(h.lab.name)}</div>
+              <div class="sub">${esc(h.unit.name)} / ${esc(h.building.name)} / ${esc(h.lab.name)}</div>
             </div>
           </div>`).join('')}
       </div>` : ''}
     <div class="sec-bar">
-      <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位'}</span>
-      ${!q ? `<button class="text-action" id="addUnitInline">${ICONS.plus}新建单位</button>` : ''}
+      <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位 / 学校'}</span>
+      ${!q ? `<div style="display:flex;align-items:center;gap:12px">
+        ${db.units.length > 1 ? `<button class="text-action ${state.sorting ? 'done-pill' : ''}" id="toggleSortBtn">${state.sorting ? '完成' : ICONS.sort + '排序'}</button>` : ''}
+        ${!state.sorting ? `<button class="text-action" id="addUnitInline">${ICONS.plus}新建单位</button>` : ''}
+      </div>` : ''}
     </div>
-    <div class="card-list">
-      ${matchedUnits.map(x => {
+    ${state.sorting ? '<div class="sort-tip">按住右侧 ≡ 拖动调整顺序，或点上下箭头微调</div>' : ''}
+    <div class="card-list" id="unitList">
+      ${matchedUnits.map((x, idx) => {
         const s = unitStats(x);
         return `
-        <div class="card unit-card" data-id="${x.id}">
-          <div class="card-ico ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.building}</div>
+        <div class="card unit-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+          <div class="card-ico ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.school}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
-            <div class="sub">${x.labs.length} 个实验室${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
+            <div class="sub">${s.buildings} 个楼栋/学院 · ${s.labs} 个房间${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
             <div class="badges">
               <span class="badge target"><i></i>目标 ${s.target}</span>
               <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
               ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
             </div>
           </div>
+          ${state.sorting ? renderSortControls(idx, matchedUnits.length) : `
           <div class="card-actions">
             <button class="card-act" data-edit="${x.id}" title="编辑">${ICONS.edit}</button>
             <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
-          </div>
+          </div>`}
         </div>`;
-      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位，点右上角「+」新建一个'}</div>`}
+      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位/学校，点右上角「+」新建一个'}</div>`}
     </div>
-    ${!q ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
+    ${!q && !state.sorting ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
 
   const qInput = $('#qInput');
-  qInput.oninput = e => {
-    const pos = e.target.selectionStart;
-    state.query = e.target.value;
-    renderUnits();
-    const ni = $('#qInput'); ni.focus(); ni.setSelectionRange(pos, pos);
-  };
-  $('#qClear').onclick = () => { state.query = ''; renderUnits(); $('#qInput').focus(); };
+  if (qInput) {
+    qInput.oninput = e => {
+      const pos = e.target.selectionStart;
+      state.query = e.target.value;
+      renderUnits();
+      const ni = $('#qInput'); if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+    };
+    $('#qClear').onclick = () => { state.query = ''; renderUnits(); $('#qInput').focus(); };
+  }
 
   const jumpToSeat = el => {
     haptic(5);
     state.unitId = el.dataset.u;
+    state.buildingId = el.dataset.b;
     state.labId = el.dataset.l;
     state.highlightSeatId = el.dataset.s;
     state.tool = 'select'; state.filter = 'all'; state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true;
@@ -1491,22 +1692,35 @@ function renderUnits() {
     render('push');
   };
   main.querySelectorAll('.hit-client, .followup-card').forEach(el => el.onclick = () => jumpToSeat(el));
-  main.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
-    if (e.target.closest('.card-actions')) return;
-    haptic(5);
-    state.unitId = el.dataset.id; state.view = 'labs'; render('push');
-  });
-  main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
-    e.stopPropagation();
-    openUnitEditor(el.dataset.edit);
-  });
-  main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
-    e.stopPropagation();
-    const unit = db.units.find(x => x.id === el.dataset.del);
-    if (await uiConfirm('删除单位「' + unit.name + '」及其全部实验室？', '删除单位', '删除', true)) {
-      db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
-    }
-  });
+
+  if ($('#toggleSortBtn')) {
+    $('#toggleSortBtn').onclick = () => {
+      state.sorting = !state.sorting;
+      haptic(6);
+      render();
+      if (!state.sorting) toast('已保存排序');
+    };
+  }
+  if (state.sorting) {
+    bindSortableList($('#unitList'), db.units, () => render());
+  } else {
+    main.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
+      if (e.target.closest('.card-actions')) return;
+      haptic(5);
+      state.unitId = el.dataset.id; state.buildingId = null; state.view = 'buildings'; render('push');
+    });
+    main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
+      e.stopPropagation();
+      openUnitEditor(el.dataset.edit);
+    });
+    main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
+      e.stopPropagation();
+      const unit = db.units.find(x => x.id === el.dataset.del);
+      if (await uiConfirm('删除单位「' + unit.name + '」及其全部楼栋和实验室？', '删除单位', '删除', true)) {
+        db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
+      }
+    });
+  }
   if ($('#addUnitInline')) $('#addUnitInline').onclick = openNewUnitSheet;
 }
 
@@ -1529,11 +1743,18 @@ function compressSquareIcon(file, cb) {
   r.readAsDataURL(file);
 }
 
-function renderIconPickerHtml(icon, isLab) {
-  const defSvg = isLab ? ICONS.flask : ICONS.building;
+function iconDefaultSvg(kind) {
+  if (kind === 'lab') return ICONS.flask;
+  if (kind === 'bldg') return ICONS.building;
+  return ICONS.school;
+}
+
+function renderIconPickerHtml(icon, kind) {
+  const defSvg = iconDefaultSvg(kind);
+  const cls = kind === 'lab' ? 'lab' : (kind === 'bldg' ? 'bldg' : '');
   return `
     <div class="icon-picker">
-      <label class="icon-preview ${isLab ? 'lab' : ''}" id="iconPreview" title="点击更换图片">
+      <label class="icon-preview ${cls}" id="iconPreview" title="点击更换图片">
         ${icon ? `<img src="${icon}" alt="">` : defSvg}
         <input type="file" id="iconFile" accept="image/*" hidden>
       </label>
@@ -1544,8 +1765,8 @@ function renderIconPickerHtml(icon, isLab) {
     </div>`;
 }
 
-function bindIconPicker(isLab, initIcon, onChange) {
-  const defSvg = isLab ? ICONS.flask : ICONS.building;
+function bindIconPicker(kind, initIcon, onChange) {
+  const defSvg = iconDefaultSvg(kind);
   let cur = initIcon || '';
   const update = val => {
     cur = val || '';
@@ -1585,19 +1806,19 @@ function openNewUnitSheet() {
   sheet.innerHTML = `
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2>新建拜访单位</h2>
+      <h2>新建单位 / 学校</h2>
       <button class="sheet-done" id="createUnitBtn">添加</button>
     </div>
-    ${renderIconPickerHtml('', false)}
+    ${renderIconPickerHtml('', 'unit')}
     <div class="sheet-card">
-      <div class="field"><label>单位名称</label><input id="nuName" placeholder="如：XX大学 生命科学学院"></div>
-      <div class="field"><label>备注（选填）</label><input id="nuNote" placeholder="如：3楼病理科、门口需登记"></div>
+      <div class="field"><label>单位 / 学校名称</label><input id="nuName" placeholder="如：XX大学、XX省人民医院"></div>
+      <div class="field"><label>备注（选填）</label><input id="nuNote" placeholder="如：东校区、门口需访客登记"></div>
     </div>`;
   $('#overlay').classList.add('show');
-  bindIconPicker(false, '', v => { iconData = v; });
+  bindIconPicker('unit', '', v => { iconData = v; });
   const doCreate = () => {
     const n = $('#nuName').value.trim(); if (!n) { $('#nuName').focus(); return; }
-    db.units.push({ id: uid(), name: n, note: $('#nuNote').value.trim(), icon: iconData || undefined, labs: [] });
+    db.units.push({ id: uid(), name: n, note: $('#nuNote').value.trim(), icon: iconData || undefined, buildings: [] });
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加单位'); }
   };
   $('#createUnitBtn').onclick = doCreate;
@@ -1606,8 +1827,152 @@ function openNewUnitSheet() {
   setTimeout(() => $('#nuName').focus(), 80);
 }
 
-function openNewLabSheet() {
+function openNewBuildingSheet() {
   const u = curUnit(); if (!u) return;
+  let iconData = '';
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>新建楼栋 / 学院</h2>
+      <button class="sheet-done" id="createBldgBtn">添加</button>
+    </div>
+    ${renderIconPickerHtml('', 'bldg')}
+    <div class="sheet-card">
+      <div class="field"><label>楼栋 / 学院名称</label><input id="nbName" placeholder="如：生命科学学院、3号科研楼"></div>
+      <div class="field"><label>备注（选填）</label><input id="nbNote" placeholder="如：3楼病理科、南门电梯上"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  bindIconPicker('bldg', '', v => { iconData = v; });
+  const doCreate = () => {
+    const n = $('#nbName').value.trim(); if (!n) { $('#nbName').focus(); return; }
+    const b = { id: uid(), name: n, note: $('#nbNote').value.trim(), icon: iconData || undefined, labs: [] };
+    u.buildings.push(b);
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加楼栋/学院'); }
+  };
+  $('#createBldgBtn').onclick = doCreate;
+  $('#nbName').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
+  $('#nbNote').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
+  setTimeout(() => $('#nbName').focus(), 80);
+}
+
+function openBuildingEditor(bldgId) {
+  const u = curUnit();
+  const b = u && (u.buildings || []).find(x => x.id === bldgId); if (!b) return;
+  let iconData = b.icon || '';
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2>编辑楼栋 / 学院</h2>
+      <button class="sheet-done" id="saveBldgBtn">保存</button>
+    </div>
+    ${renderIconPickerHtml(iconData, 'bldg')}
+    <div class="sheet-card">
+      <div class="field"><label>楼栋 / 学院名称</label><input id="ebName" value="${esc(b.name)}" placeholder="如：生命科学学院、3号科研楼"></div>
+      <div class="field"><label>备注（选填）</label><input id="ebNote" value="${esc(b.note || '')}" placeholder="如：3楼病理科、南门电梯上"></div>
+    </div>`;
+  $('#overlay').classList.add('show');
+  bindIconPicker('bldg', iconData, v => { iconData = v; });
+  $('#saveBldgBtn').onclick = () => {
+    const n = $('#ebName').value.trim(); if (!n) { $('#ebName').focus(); return; }
+    b.name = n; b.note = $('#ebNote').value.trim();
+    if (iconData) b.icon = iconData; else delete b.icon;
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存楼栋/学院信息'); }
+  };
+  setTimeout(() => $('#ebName').focus(), 80);
+}
+
+function renderBuildings() {
+  const u = curUnit();
+  const list = u.buildings || [];
+  if (list.length <= 1 && state.sorting) state.sorting = false;
+  const us = unitStats(u);
+  $('#title').textContent = u.name;
+  $('#headSub').textContent = `${list.length} 个楼栋/学院 · ${us.labs} 个房间`;
+  const main = $('#main');
+
+  main.innerHTML = `
+    <div class="large-title-wrap">
+      <div class="large-title-row">
+        ${u.icon ? `<div class="large-ico"><img src="${u.icon}" alt=""></div>` : ''}
+        <div style="min-width:0;flex:1">
+          <h2 class="large-title">${esc(u.name)}</h2>
+          <div class="large-sub">${u.note ? esc(u.note) + ' · ' : ''}${list.length} 个楼栋/学院 · ${us.labs} 个实验室/自习室</div>
+        </div>
+      </div>
+    </div>
+    <div class="sec-bar">
+      <span>楼栋 / 学院</span>
+      <div style="display:flex;align-items:center;gap:12px">
+        ${list.length > 1 ? `<button class="text-action ${state.sorting ? 'done-pill' : ''}" id="toggleSortBtn">${state.sorting ? '完成' : ICONS.sort + '排序'}</button>` : ''}
+        ${!state.sorting ? `
+          <button class="text-action" id="editUnitInline">${ICONS.edit}编辑单位</button>
+          <button class="text-action" id="addBldgInline">${ICONS.plus}新建</button>
+        ` : ''}
+      </div>
+    </div>
+    ${state.sorting ? '<div class="sort-tip">按住右侧 ≡ 拖动调整顺序，或点上下箭头微调</div>' : ''}
+    <div class="card-list" id="bldgList">
+      ${list.map((x, idx) => {
+        const s = buildingStats(x);
+        return `
+        <div class="card bldg-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+          <div class="card-ico bldg ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.building}</div>
+          <div class="grow">
+            <div class="name">${esc(x.name)}</div>
+            <div class="sub">${s.labs} 个实验室/自习室${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
+            <div class="badges">
+              <span class="badge target"><i></i>目标 ${s.target}</span>
+              <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
+              ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
+              ${s.vacant ? `<span class="badge muted">空位 ${s.vacant}</span>` : ''}
+            </div>
+          </div>
+          ${state.sorting ? renderSortControls(idx, list.length) : `
+          <div class="card-actions">
+            <button class="card-act" data-edit="${x.id}" title="编辑名称与图标">${ICONS.edit}</button>
+            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+          </div>`}
+        </div>`;
+      }).join('') || '<div class="empty">还没有楼栋或学院，点右上角「+」新建一个</div>'}
+    </div>`;
+
+  if ($('#toggleSortBtn')) {
+    $('#toggleSortBtn').onclick = () => {
+      state.sorting = !state.sorting;
+      haptic(6);
+      render();
+      if (!state.sorting) toast('已保存排序');
+    };
+  }
+  if ($('#editUnitInline')) $('#editUnitInline').onclick = () => openUnitEditor(u.id);
+  if ($('#addBldgInline')) $('#addBldgInline').onclick = openNewBuildingSheet;
+
+  if (state.sorting) {
+    bindSortableList($('#bldgList'), list, () => render());
+  } else {
+    main.querySelectorAll('.bldg-card').forEach(el => el.onclick = e => {
+      if (e.target.closest('.card-actions')) return;
+      haptic(5);
+      state.buildingId = el.dataset.id; state.view = 'labs'; render('push');
+    });
+    main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
+      e.stopPropagation();
+      openBuildingEditor(el.dataset.edit);
+    });
+    main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
+      e.stopPropagation();
+      const b = list.find(x => x.id === el.dataset.del);
+      if (await uiConfirm('删除「' + b.name + '」及其全部实验室和座位图？', '删除楼栋/学院', '删除', true)) {
+        u.buildings = u.buildings.filter(x => x.id !== b.id); save(); render(); toast('已删除楼栋/学院');
+      }
+    });
+  }
+}
+
+function openNewLabSheet() {
+  const b = curBuilding(); if (!b) return;
   let iconData = '';
   const sheet = $('#sheet');
   sheet.innerHTML = `
@@ -1616,16 +1981,16 @@ function openNewLabSheet() {
       <h2>新建实验室 / 自习室</h2>
       <button class="sheet-done" id="createLabBtn">进入画布</button>
     </div>
-    ${renderIconPickerHtml('', true)}
+    ${renderIconPickerHtml('', 'lab')}
     <div class="sheet-card">
-      <div class="field"><label>房间名称</label><input id="nlName" placeholder="如：302 分子实验室"></div>
+      <div class="field"><label>房间名称</label><input id="nlName" placeholder="如：302 分子实验室 / 405 自习室"></div>
     </div>`;
   $('#overlay').classList.add('show');
-  bindIconPicker(true, '', v => { iconData = v; });
+  bindIconPicker('lab', '', v => { iconData = v; });
   const doCreate = () => {
     const v = $('#nlName').value.trim(); if (!v) { $('#nlName').focus(); return; }
     const lab = { id: uid(), name: v, icon: iconData || undefined, coord: 'px', items: [], clients: {} };
-    u.labs.push(lab);
+    b.labs.push(lab);
     if (save()) {
       closeSimpleSheet();
       state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
@@ -1639,33 +2004,39 @@ function openNewLabSheet() {
 }
 
 function renderLabs() {
-  const u = curUnit();
-  $('#title').textContent = u.name;
-  $('#headSub').textContent = u.note || (u.labs.length + ' 个实验室');
+  const u = curUnit(), b = curBuilding();
+  const list = b.labs || [];
+  if (list.length <= 1 && state.sorting) state.sorting = false;
+  $('#title').textContent = b.name;
+  $('#headSub').textContent = `${u.name} · ${list.length} 个房间`;
   const main = $('#main');
 
   main.innerHTML = `
     <div class="large-title-wrap">
       <div class="large-title-row">
-        ${u.icon ? `<div class="large-ico"><img src="${u.icon}" alt=""></div>` : ''}
+        ${b.icon ? `<div class="large-ico"><img src="${b.icon}" alt=""></div>` : ''}
         <div style="min-width:0;flex:1">
-          <h2 class="large-title">${esc(u.name)}</h2>
-          <div class="large-sub">${u.note ? esc(u.note) + ' · ' : ''}${u.labs.length} 个实验室</div>
+          <h2 class="large-title">${esc(b.name)}</h2>
+          <div class="large-sub">${esc(u.name)}${b.note ? ' · ' + esc(b.note) : ''} · ${list.length} 个实验室/自习室</div>
         </div>
       </div>
     </div>
     <div class="sec-bar">
       <span>实验室 / 自习室</span>
-      <div style="display:flex;gap:12px">
-        <button class="text-action" id="editUnitInline">${ICONS.edit}编辑单位</button>
-        <button class="text-action" id="addLabInline">${ICONS.plus}新建</button>
+      <div style="display:flex;align-items:center;gap:12px">
+        ${list.length > 1 ? `<button class="text-action ${state.sorting ? 'done-pill' : ''}" id="toggleSortBtn">${state.sorting ? '完成' : ICONS.sort + '排序'}</button>` : ''}
+        ${!state.sorting ? `
+          <button class="text-action" id="editBldgInline">${ICONS.edit}编辑</button>
+          <button class="text-action" id="addLabInline">${ICONS.plus}新建</button>
+        ` : ''}
       </div>
     </div>
-    <div class="card-list">
-      ${u.labs.map(x => {
+    ${state.sorting ? '<div class="sort-tip">按住右侧 ≡ 拖动调整顺序，或点上下箭头微调</div>' : ''}
+    <div class="card-list" id="labList">
+      ${list.map((x, idx) => {
         const s = labStats(x);
         return `
-        <div class="card lab-card" data-id="${x.id}">
+        <div class="card lab-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
           <div class="card-ico lab ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.flask}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
@@ -1677,34 +2048,48 @@ function renderLabs() {
               ${s.vacant ? `<span class="badge muted">空位 ${s.vacant}</span>` : ''}
             </div>
           </div>
+          ${state.sorting ? renderSortControls(idx, list.length) : `
           <div class="card-actions">
             <button class="card-act" data-rename="${x.id}" title="编辑名称与图标">${ICONS.edit}</button>
             <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
-          </div>
+          </div>`}
         </div>`;
-      }).join('') || '<div class="empty">还没有实验室，点右上角「+」新建后即可画座位图</div>'}
+      }).join('') || '<div class="empty">还没有实验室或自习室，点右上角「+」新建后即可画座位图</div>'}
     </div>`;
 
-  $('#editUnitInline').onclick = () => openUnitEditor(u.id);
-  $('#addLabInline').onclick = openNewLabSheet;
-  main.querySelectorAll('.lab-card').forEach(el => el.onclick = e => {
-    if (e.target.closest('.card-actions')) return;
-    haptic(5);
-    state.labId = el.dataset.id; state.tool = 'select'; state.filter = 'all';
-    state.selectedBenchId = null; state.selectedIds.clear(); state.highlightSeatId = null; state.needsFit = true;
-    state.view = 'map'; render('push');
-  });
-  main.querySelectorAll('[data-rename]').forEach(el => el.onclick = e => {
-    e.stopPropagation();
-    openLabEditor(el.dataset.rename);
-  });
-  main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
-    e.stopPropagation();
-    const lab = u.labs.find(x => x.id === el.dataset.del);
-    if (await uiConfirm('删除「' + lab.name + '」及其座位图？', '删除实验室', '删除', true)) {
-      u.labs = u.labs.filter(x => x.id !== lab.id); save(); render(); toast('已删除实验室');
-    }
-  });
+  if ($('#toggleSortBtn')) {
+    $('#toggleSortBtn').onclick = () => {
+      state.sorting = !state.sorting;
+      haptic(6);
+      render();
+      if (!state.sorting) toast('已保存排序');
+    };
+  }
+  if ($('#editBldgInline')) $('#editBldgInline').onclick = () => openBuildingEditor(b.id);
+  if ($('#addLabInline')) $('#addLabInline').onclick = openNewLabSheet;
+
+  if (state.sorting) {
+    bindSortableList($('#labList'), list, () => render());
+  } else {
+    main.querySelectorAll('.lab-card').forEach(el => el.onclick = e => {
+      if (e.target.closest('.card-actions')) return;
+      haptic(5);
+      state.labId = el.dataset.id; state.tool = 'select'; state.filter = 'all';
+      state.selectedBenchId = null; state.selectedIds.clear(); state.highlightSeatId = null; state.needsFit = true;
+      state.view = 'map'; render('push');
+    });
+    main.querySelectorAll('[data-rename]').forEach(el => el.onclick = e => {
+      e.stopPropagation();
+      openLabEditor(el.dataset.rename);
+    });
+    main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
+      e.stopPropagation();
+      const lab = b.labs.find(x => x.id === el.dataset.del);
+      if (await uiConfirm('删除「' + lab.name + '」及其座位图？', '删除实验室', '删除', true)) {
+        b.labs = b.labs.filter(x => x.id !== lab.id); save(); render(); toast('已删除实验室');
+      }
+    });
+  }
 }
 
 function openUnitEditor(unitId) {
@@ -1714,16 +2099,16 @@ function openUnitEditor(unitId) {
   sheet.innerHTML = `
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2>编辑单位</h2>
+      <h2>编辑单位 / 学校</h2>
       <button class="sheet-done" id="saveUnitBtn">保存</button>
     </div>
-    ${renderIconPickerHtml(iconData, false)}
+    ${renderIconPickerHtml(iconData, 'unit')}
     <div class="sheet-card">
-      <div class="field"><label>单位名称</label><input id="uName" value="${esc(unit.name)}"></div>
-      <div class="field"><label>单位备注</label><input id="uNote" value="${esc(unit.note || '')}" placeholder="如：3楼病理科、西门进"></div>
+      <div class="field"><label>单位 / 学校名称</label><input id="uName" value="${esc(unit.name)}"></div>
+      <div class="field"><label>备注（选填）</label><input id="uNote" value="${esc(unit.note || '')}" placeholder="如：东校区、门口需访客登记"></div>
     </div>`;
   $('#overlay').classList.add('show');
-  bindIconPicker(false, iconData, v => { iconData = v; });
+  bindIconPicker('unit', iconData, v => { iconData = v; });
   $('#saveUnitBtn').onclick = () => {
     const n = $('#uName').value.trim(); if (!n) { $('#uName').focus(); return; }
     unit.name = n; unit.note = $('#uNote').value.trim();
@@ -1734,34 +2119,34 @@ function openUnitEditor(unitId) {
 }
 
 function openLabEditor(labId) {
-  const u = curUnit();
-  const lab = u && u.labs.find(x => x.id === labId); if (!lab) return;
+  const b = curBuilding();
+  const lab = b && (b.labs || []).find(x => x.id === labId); if (!lab) return;
   let iconData = lab.icon || '';
   const sheet = $('#sheet');
   sheet.innerHTML = `
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2>编辑实验室</h2>
+      <h2>编辑实验室 / 自习室</h2>
       <button class="sheet-done" id="saveLabBtn">保存</button>
     </div>
-    ${renderIconPickerHtml(iconData, true)}
+    ${renderIconPickerHtml(iconData, 'lab')}
     <div class="sheet-card">
-      <div class="field"><label>实验室名称</label><input id="lName" value="${esc(lab.name)}" placeholder="如：302 分子实验室"></div>
+      <div class="field"><label>房间名称</label><input id="lName" value="${esc(lab.name)}" placeholder="如：302 分子实验室 / 405 自习室"></div>
     </div>`;
   $('#overlay').classList.add('show');
-  bindIconPicker(true, iconData, v => { iconData = v; });
+  bindIconPicker('lab', iconData, v => { iconData = v; });
   $('#saveLabBtn').onclick = () => {
     const n = $('#lName').value.trim(); if (!n) { $('#lName').focus(); return; }
     lab.name = n;
     if (iconData) lab.icon = iconData; else delete lab.icon;
-    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存实验室信息'); }
+    if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存房间信息'); }
   };
   setTimeout(() => $('#lName').focus(), 80);
 }
 
 /* ---------- 无限画布座位图工作区 ---------- */
 function renderMap() {
-  const lab = curLab(), u = curUnit();
+  const lab = curLab(), u = curUnit(), b = curBuilding();
   const s = labStats(lab);
   $('#appHeader').classList.remove('large-top', 'scrolled');
   $('#back').classList.remove('hidden');
@@ -1769,7 +2154,7 @@ function renderMap() {
   $('#pngBtn').style.display = '';
   $('#backupBtn').style.display = '';
   $('#title').textContent = lab.name;
-  $('#headSub').textContent = `${u.name} · 目标 ${s.target} · 非目标 ${s.nontarget} · 座位 ${s.seats}`;
+  $('#headSub').textContent = `${b ? b.name : u.name} · 目标 ${s.target} · 非目标 ${s.nontarget} · 座位 ${s.seats}`;
 
   const main = $('#main');
   const elemTools = new Set(['bench', 'door', 'window', 'zone']);
@@ -1837,7 +2222,8 @@ function renderMap() {
 
   function updateHeaderStats() {
     const st = labStats(curLab());
-    $('#headSub').textContent = `${curUnit().name} · 目标 ${st.target} · 非目标 ${st.nontarget} · 座位 ${st.seats}`;
+    const b = curBuilding(), u = curUnit();
+    $('#headSub').textContent = `${b ? b.name : u.name} · 目标 ${st.target} · 非目标 ${st.nontarget} · 座位 ${st.seats}`;
     const map = { all: '全部 ' + st.seats, target: st.target, nontarget: st.nontarget, unknown: st.unknown, vacant: st.vacant };
     canvas.querySelectorAll('.filter-chip').forEach(ch => {
       const f = ch.dataset.f;
@@ -3697,8 +4083,16 @@ $('#backupBtn').onclick = () => {
   const kb = (bytes / 1024).toFixed(1);
   const pctUsed = Math.min(100, Math.round(bytes / (5 * 1024 * 1024) * 100));
   const cls = pctUsed > 85 ? 'full' : (pctUsed > 60 ? 'warn' : '');
-  let labs = 0, clients = 0;
-  db.units.forEach(u => { labs += u.labs.length; u.labs.forEach(l => clients += Object.keys(l.clients || {}).length); });
+  let buildings = 0, labs = 0, clients = 0;
+  db.units.forEach(u => {
+    const bs = u.buildings || [];
+    buildings += bs.length;
+    bs.forEach(b => {
+      const ls = b.labs || [];
+      labs += ls.length;
+      ls.forEach(l => clients += Object.keys(l.clients || {}).length);
+    });
+  });
 
   const sheet = $('#sheet');
   sheet.innerHTML = `
@@ -3710,7 +4104,7 @@ $('#backupBtn').onclick = () => {
     <div class="sheet-card">
       <div class="sheet-card-title">本地存储占用<span class="sub">${kb} KB / 约 5 MB</span></div>
       <div class="quota-bar"><div class="quota-fill ${cls}" style="width:${Math.max(2, pctUsed)}%"></div></div>
-      <div class="hint" style="margin-top:6px">共 ${db.units.length} 个单位 · ${labs} 个实验室 · ${clients} 位客户（含照片与语音）</div>
+      <div class="hint" style="margin-top:6px">共 ${db.units.length} 个单位 · ${buildings} 个楼栋/学院 · ${labs} 个房间 · ${clients} 位客户（含照片与语音）</div>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="btn block" id="doExport">${ICONS.backup}导出 JSON 备份文件</button>
@@ -3739,7 +4133,7 @@ $('#import').onchange = e => {
       if (!d || !Array.isArray(d.units)) throw new Error('格式不对');
       if (!await uiConfirm('导入会覆盖当前全部数据，确定继续？', '导入备份', '覆盖导入', true)) return;
       migrateDb(d);
-      db = d; save(); state.view = 'units'; state.unitId = null; state.labId = null; state.selectedIds.clear(); render(); toast('导入成功');
+      db = d; save(); state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null; state.sorting = false; state.selectedIds.clear(); render(); toast('导入成功');
     } catch (err) { toast('导入失败：JSON 文件格式不对'); }
   };
   r.readAsText(f);
@@ -3748,7 +4142,7 @@ $('#import').onchange = e => {
 
 /* ---------- 高清实验室平面图 PNG 导出（2x Retina） ---------- */
 function exportLabPng() {
-  const lab = curLab(), u = curUnit();
+  const lab = curLab(), u = curUnit(), b = curBuilding();
   if (!lab || !lab.items.length) { toast('画布为空，先放几个元素再导图'); return; }
   const st = labStats(lab);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3804,7 +4198,7 @@ function exportLabPng() {
   ctx.fillText(lab.name, 24, 30);
   ctx.fillStyle = '#6e6e73';
   ctx.font = '500 13px ' + font;
-  ctx.fillText(`${u.name}  ·  目标 ${st.target}  ·  非目标 ${st.nontarget}  ·  待定 ${st.unknown}  ·  空位 ${st.vacant}`, 24, 58);
+  ctx.fillText(`${u.name}${b ? ' / ' + b.name : ''}  ·  目标 ${st.target}  ·  非目标 ${st.nontarget}  ·  待定 ${st.unknown}  ·  空位 ${st.vacant}`, 24, 58);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#aeaeb2';
   ctx.fillText(today(), W - 24, 30);
@@ -3939,6 +4333,7 @@ $('#pngBtn').onclick = exportLabPng;
 $('#addTopBtn').onclick = () => {
   haptic(5);
   if (state.view === 'units') openNewUnitSheet();
+  else if (state.view === 'buildings') openNewBuildingSheet();
   else if (state.view === 'labs') openNewLabSheet();
 };
 
@@ -3946,7 +4341,8 @@ $('#addTopBtn').onclick = () => {
 $('#back').onclick = () => {
   haptic(5);
   if (state.view === 'map') { state.view = 'labs'; state.selectedBenchId = null; state.selectedIds.clear(); render('pop'); }
-  else if (state.view === 'labs') { state.view = 'units'; render('pop'); }
+  else if (state.view === 'labs') { state.view = 'buildings'; render('pop'); }
+  else if (state.view === 'buildings') { state.view = 'units'; render('pop'); }
 };
 
 render();
