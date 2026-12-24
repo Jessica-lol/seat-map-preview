@@ -605,7 +605,8 @@
     display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; flex: none;
     transition: background .14s, transform .14s var(--spring);
   }
-  .bench-bar button:active { background: var(--fill); transform: scale(.94); }
+  .bench-bar button:active:not(:disabled) { background: var(--fill); transform: scale(.94); }
+  .bench-bar button:disabled { opacity: .34; cursor: default; }
   .bench-bar button.accent { color: var(--primary); }
   .bench-bar button.del { color: var(--nontarget-text); }
   .bench-bar .sep { width: .5px; height: 15px; background: var(--border-strong); flex: none; }
@@ -2413,9 +2414,9 @@ function renderMap() {
           </div>
           <div class="bar-hsep"></div>
           <div class="bar-row">
-            <button class="accent" id="mDistH">${ICONS.distH}横等距</button>
+            <button class="accent" id="mDistH" ${sel.length < 3 ? 'disabled title="至少选中 3 项才可等距分布"' : ''}>${ICONS.distH}横等距</button>
             <span class="sep"></span>
-            <button class="accent" id="mDistV">${ICONS.distV}纵等距</button>
+            <button class="accent" id="mDistV" ${sel.length < 3 ? 'disabled title="至少选中 3 项才可等距分布"' : ''}>${ICONS.distV}纵等距</button>
             <span class="sep"></span>
             <button class="del" id="mDel">${ICONS.trash}删(${sel.length})</button>
           </div>
@@ -2547,81 +2548,72 @@ function renderMap() {
   function distributeSelected(axis) {
     const lab = curLab();
     const list = lab.items.filter(i => state.selectedIds.has(i.id));
-    if (list.length < 2) return;
+    if (list.length < 3) {
+      toast('至少选中 3 个元素才能等距分布');
+      return;
+    }
     pushHistory(lab);
     haptic(6);
     const isRect = it => it.type === 'bench' || it.type === 'landmark';
     const center = it => { const b = bboxOf(it); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
     let msg = '';
     if (axis === 'h') {
-      list.sort((a, b) => center(a).x - center(b).x);
-      const avgCy = Math.round(list.reduce((s, i) => s + center(i).y, 0) / list.length);
-      let gapVal = null;
+      // 横等距：仅调整 X，锁死最左与最右元素不动，中间元素按净间距均匀分布
+      list.sort((a, b) => (center(a).x - center(b).x) || (bboxOf(a).x - bboxOf(b).x));
+      const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
+      const midW = list.slice(1, -1).reduce((s, i) => s + bboxOf(i).w, 0);
+      const gap = (last.x - (first.x + first.w) - midW) / (list.length - 1);
+      const gapVal = Math.round(gap);
       animateLayoutApply(list, () => {
-        list.forEach(it => { it.y = isRect(it) ? Math.round(avgCy - it.h / 2) : avgCy; });
-        if (list.length >= 3) {
-          const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
-          const totalW = list.reduce((s, i) => s + bboxOf(i).w, 0);
-          let gap = ((last.x + last.w) - first.x - totalW) / (list.length - 1);
-          if (gap < 16) gap = 22;
-          gapVal = Math.round(gap);
-          let cur = first.x;
-          list.forEach(it => {
-            const b = bboxOf(it);
-            it.x = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
-            cur += b.w + gap;
-          });
-          msg = `已横向对齐并等距（净间距 ${gapVal}px）`;
-        } else {
-          msg = '已横向对齐到同一行';
+        let cur = first.x + first.w + gap;
+        for (let i = 1; i < list.length - 1; i++) {
+          const it = list[i], b = bboxOf(it);
+          it.x = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
+          cur += b.w + gap;
         }
+        msg = gapVal >= 0 ? `已横向等距分布（净间距 ${gapVal}px）` : '已按左右边界横向均匀分布';
       }, () => {
         const nb = list.map(bboxOf);
         const rowSegs = [];
         for (let i = 0; i < nb.length - 1; i++) {
           const g = Math.round(nb[i + 1].x - (nb[i].x + nb[i].w));
           if (g >= 2) rowSegs.push({
-            x1: nb[i].x + nb[i].w, x2: nb[i + 1].x, y: avgCy, gap: g, equal: list.length >= 3,
+            x1: nb[i].x + nb[i].w, x2: nb[i + 1].x,
+            y: Math.round(((nb[i].y + nb[i].h / 2) + (nb[i + 1].y + nb[i + 1].h / 2)) / 2),
+            gap: g, equal: true,
             bandTop: Math.min(nb[i].y, nb[i + 1].y), bandBot: Math.max(nb[i].y + nb[i].h, nb[i + 1].y + nb[i + 1].h)
           });
         }
-        const x0 = Math.min(...nb.map(b => b.x)) - 14, x1 = Math.max(...nb.map(b => b.x + b.w)) + 14;
-        flashGuides({ vGuides: [], hGuides: [{ v: avgCy, x0, x1, pts: nb.map(b => ({ x: b.x + b.w / 2, y: avgCy })) }], rowSegs, colSegs: [] }, 950);
+        if (rowSegs.length) flashGuides({ vGuides: [], hGuides: [], rowSegs, colSegs: [] }, 950);
       });
     } else {
-      list.sort((a, b) => center(a).y - center(b).y);
-      const avgCx = Math.round(list.reduce((s, i) => s + center(i).x, 0) / list.length);
-      let gapVal = null;
+      // 纵等距：仅调整 Y，锁死最上与最下元素不动，中间元素按净间距均匀分布
+      list.sort((a, b) => (center(a).y - center(b).y) || (bboxOf(a).y - bboxOf(b).y));
+      const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
+      const midH = list.slice(1, -1).reduce((s, i) => s + bboxOf(i).h, 0);
+      const gap = (last.y - (first.y + first.h) - midH) / (list.length - 1);
+      const gapVal = Math.round(gap);
       animateLayoutApply(list, () => {
-        list.forEach(it => { it.x = isRect(it) ? Math.round(avgCx - it.w / 2) : avgCx; });
-        if (list.length >= 3) {
-          const first = bboxOf(list[0]), last = bboxOf(list[list.length - 1]);
-          const totalH = list.reduce((s, i) => s + bboxOf(i).h, 0);
-          let gap = ((last.y + last.h) - first.y - totalH) / (list.length - 1);
-          if (gap < 16) gap = 22;
-          gapVal = Math.round(gap);
-          let cur = first.y;
-          list.forEach(it => {
-            const b = bboxOf(it);
-            it.y = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
-            cur += b.h + gap;
-          });
-          msg = `已纵向对齐并等距（净间距 ${gapVal}px）`;
-        } else {
-          msg = '已纵向对齐到同一列';
+        let cur = first.y + first.h + gap;
+        for (let i = 1; i < list.length - 1; i++) {
+          const it = list[i], b = bboxOf(it);
+          it.y = isRect(it) ? Math.round(cur) : Math.round(cur + SEAT_R);
+          cur += b.h + gap;
         }
+        msg = gapVal >= 0 ? `已纵向等距分布（净间距 ${gapVal}px）` : '已按上下边界纵向均匀分布';
       }, () => {
         const nb = list.map(bboxOf);
         const colSegs = [];
         for (let i = 0; i < nb.length - 1; i++) {
           const g = Math.round(nb[i + 1].y - (nb[i].y + nb[i].h));
           if (g >= 2) colSegs.push({
-            y1: nb[i].y + nb[i].h, y2: nb[i + 1].y, x: avgCx, gap: g, equal: list.length >= 3,
+            y1: nb[i].y + nb[i].h, y2: nb[i + 1].y,
+            x: Math.round(((nb[i].x + nb[i].w / 2) + (nb[i + 1].x + nb[i + 1].w / 2)) / 2),
+            gap: g, equal: true,
             bandLeft: Math.min(nb[i].x, nb[i + 1].x), bandRight: Math.max(nb[i].x + nb[i].w, nb[i + 1].x + nb[i + 1].w)
           });
         }
-        const y0 = Math.min(...nb.map(b => b.y)) - 14, y1 = Math.max(...nb.map(b => b.y + b.h)) + 14;
-        flashGuides({ vGuides: [{ v: avgCx, y0, y1, pts: nb.map(b => ({ x: avgCx, y: b.y + b.h / 2 })) }], hGuides: [], rowSegs: [], colSegs }, 950);
+        if (colSegs.length) flashGuides({ vGuides: [], hGuides: [], rowSegs: [], colSegs }, 950);
       });
     }
     toast(msg);
