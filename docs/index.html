@@ -810,6 +810,22 @@
     opacity: 0; pointer-events: none; transition: opacity .24s ease;
   }
   #overlay.show { opacity: 1; pointer-events: auto; }
+  #sheet.client-sheet .sheet-head { position:sticky; top:-8px; z-index:3; background:var(--bg); padding:9px 0; margin-top:-9px; box-shadow:0 4px 8px var(--bg); }
+  .followup-rail.expanded { display:grid; grid-template-columns:repeat(auto-fill,minmax(144px,1fr)); margin:0 0 16px; padding:0 0 6px; overflow:visible; }
+  .followup-rail.expanded .followup-card { width:auto; min-width:0; }
+  .editor-save-status { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#8a4500; font-size:12px; padding:8px; background:#fff2d9; border-radius:10px; margin-bottom:10px; }
+  .editor-save-status[hidden] { display:none; }
+  .visit-actions { display:flex; flex-direction:column; flex:none; gap:4px; }
+  .visit-actions button { min-width:32px; min-height:28px; padding:3px; background:transparent; border-radius:8px; border:0; color:var(--text-2); font-size:12px; cursor:pointer; }
+  .visit-actions .vdel { color:var(--nontarget-text); }
+  @media(max-height:500px) { #canvas .map-controls, #canvas.has-stacked-bar .map-controls { bottom:min(calc(134px + var(--safe-b)),calc(100% - 46px)); flex-direction:row; right:10px; gap:5px; }
+    #canvas.has-stacked-bar .map-controls { bottom:min(calc(188px + var(--safe-b)),calc(100% - 46px)); }
+    #canvas .map-controls .ctrl-group { width:auto; flex-direction:row; }
+    #canvas .map-controls .ctrl-btn { width:36px; height:34px; }
+    #canvas .map-controls .ctrl-btn + .ctrl-btn { border-top:0; border-left:.5px solid var(--border); }
+    #canvas .map-controls .snap-toggle { width:36px; height:35px; }
+    #canvas .map-controls .zoom-pill { align-self:center; }
+  }
   #sheet {
     width: 100%; max-width: 520px; max-height: 90dvh; overflow-y: auto;
     background: var(--bg); color: var(--text);
@@ -1046,6 +1062,7 @@
     display: inline-flex; align-items: center; gap: 10px;
   }
   #toast > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #toast:not(.has-act) > span { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
   #toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
   #toast.has-act { pointer-events: auto; padding: 6px 8px 6px 14px; }
   #toast .toast-act {
@@ -1054,6 +1071,9 @@
     font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; cursor: pointer;
   }
   #toast .toast-act:active { opacity: .7; }
+  #storageGuard { position:fixed; inset:0; background:rgba(0,0,0,.23); z-index:70; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #storageGuard[hidden], #storageGuard [hidden], #storageWarning[hidden] { display:none !important; }
+  #storageWarning { padding:6px 14px; font-size:12px; color:#8a4500; background:#fff2d9; border-bottom:1px solid #e8c590; flex:none; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -1071,21 +1091,39 @@
     </div>
     <input type="file" id="import" accept=".json,application/json" hidden>
   </header>
+  <div id="storageWarning" role="status" hidden></div>
   <main id="main"></main>
 </div>
-<div id="overlay"><div id="sheet"></div></div>
-<div id="ctxOverlay"><div id="ctxMenu"></div></div>
-<div id="dialogOverlay"><div class="dialog-box" id="dialogBox"></div></div>
-<div id="viewer">
+<div id="overlay" inert aria-hidden="true"><div id="sheet" role="dialog" aria-modal="true" aria-label="详情"></div></div>
+<div id="ctxOverlay" inert aria-hidden="true"><div id="ctxMenu" role="dialog" aria-modal="true" aria-label="快捷操作"></div></div>
+<div id="dialogOverlay" inert aria-hidden="true"><div class="dialog-box" id="dialogBox" role="dialog" aria-modal="true" aria-label="确认操作"></div></div>
+<div id="viewer" inert aria-hidden="true" role="dialog" aria-modal="true" aria-label="照片查看器">
   <button class="vclose" id="viewerClose" aria-label="关闭">✕</button>
   <img id="viewerImg" alt="">
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="storageGuard" role="alertdialog" aria-modal="true" aria-labelledby="storageGuardTitle">
+  <div class="dialog-box">
+    <div class="dialog-body"><h3 id="storageGuardTitle" class="dialog-title">等待安全编辑权限</h3><p id="storageGuardText" class="dialog-msg">正在打开存档…</p></div>
+    <div class="dialog-actions"><button id="storageGuardExport" class="dialog-ok" type="button">下载原存档</button><button id="storageGuardTakeover" class="dialog-ok" type="button" hidden>恢复编辑</button></div>
+  </div>
+</div>
 
 <script>
 const LS_KEY = 'seat-map.v1';
 const LEGACY_W = 640, LEGACY_H = 740, SEAT_R = 26, BENCH_ORBIT = 22;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = v => {
+  if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === v;
+};
+const safeId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(v) && !['__proto__','constructor','prototype','toString','valueOf','hasOwnProperty','isPrototypeOf','propertyIsEnumerable','toLocaleString','__defineGetter__','__defineSetter__','__lookupGetter__','__lookupSetter__'].includes(v);
+const scalarText = (v, where) => {
+  if (v == null) return '';
+  if (typeof v === 'string' || typeof v === 'number' && Number.isFinite(v)) return String(v);
+  throw new Error(where + ' 的文字字段格式不正确');
+};
 const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = () => {
@@ -1207,7 +1245,7 @@ function visitAgeInfo(c) {
   if (!c) return { days: null, text: '', due: false };
   let latest = '';
   (c.visits || []).forEach(v => {
-    if (v.date && DATE_RE.test(v.date) && v.date > latest) latest = v.date;
+    if (validDate(v.date) && v.date > latest) latest = v.date;
   });
   if (!latest) return { days: null, text: c.target === 'target' ? '待首访' : '', due: c.target === 'target' };
   const t0 = new Date(today() + 'T00:00:00').getTime();
@@ -1219,6 +1257,62 @@ function visitAgeInfo(c) {
   return { days: diff, text, due: c.target === 'target' && diff >= 14 };
 }
 
+const layerIds = ['overlay', 'ctxOverlay', 'dialogOverlay', 'viewer'];
+const layerReturns = new Map();
+function activeLayer() {
+  if (!$('#storageGuard').hidden) return 'storageGuard';
+  for (const id of [...layerIds].reverse()) if ($('#' + id).classList.contains('show')) return id;
+  return '';
+}
+function updateLayers() {
+  const top = activeLayer();
+  $('#app').inert = !!top;
+  for (const id of layerIds) {
+    const el = $('#' + id), active = id === top;
+    el.inert = !active;
+    el.setAttribute('aria-hidden', String(!active));
+  }
+  const guard = $('#storageGuard');
+  guard.inert = top !== 'storageGuard';
+}
+function focusables(el) {
+  return [...el.querySelectorAll('button, input:not([type=hidden]), textarea, select, a[href], [tabindex]')]
+    .filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+}
+function openLayer(id, selector) {
+  const el = $('#' + id);
+  if (!el.classList.contains('show')) layerReturns.set(id, document.activeElement);
+  el.classList.add('show'); updateLayers();
+  const target = (selector && el.querySelector(selector)) || focusables(el)[0];
+  if (target && !el.inert) target.focus({ preventScroll:true });
+}
+function closeLayer(id) {
+  const el = $('#' + id), prior = layerReturns.get(id);
+  el.classList.remove('show'); layerReturns.delete(id); updateLayers();
+  if (prior && prior.isConnected && !prior.closest('[inert]')) { prior.focus({preventScroll:true}); return; }
+  const top = activeLayer();
+  const target = top ? focusables($('#' + top))[0] : ($('#backupBtn') || $('#back'));
+  if (target) target.focus({preventScroll:true});
+}
+document.addEventListener('keydown', e => {
+  const top = activeLayer(); if (!top) return;
+  const el = $('#' + top);
+  if (e.key === 'Tab') {
+    const list = focusables(el);
+    if (!list.length) { e.preventDefault(); return; }
+    const i = list.indexOf(document.activeElement);
+    if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === list.length - 1)) {
+      e.preventDefault(); (e.shiftKey ? list[list.length - 1] : list[0]).focus();
+    }
+  } else if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
+    if (top === 'storageGuard') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (top === 'dialogOverlay') $('#dlgCancel')?.click();
+    else if (top === 'overlay') closeSheet();
+    else if (top === 'viewer') closeLayer('viewer');
+    else if (top === 'ctxOverlay') { closeLayer('ctxOverlay'); $('#ctxMenu').innerHTML = ''; }
+  }
+}, true);
 function uiConfirm(message, title = '确认操作', okText = '确定', danger = true) {
   return new Promise(resolve => {
     const ov = $('#dialogOverlay'), box = $('#dialogBox');
@@ -1231,20 +1325,16 @@ function uiConfirm(message, title = '确认操作', okText = '确定', danger = 
         <button class="dialog-cancel" id="dlgCancel" type="button">取消</button>
         <button class="dialog-ok ${danger ? 'danger' : ''}" id="dlgOk" type="button">${esc(okText)}</button>
       </div>`;
-    ov.classList.add('show');
-    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(false); } };
     const done = val => {
-      document.removeEventListener('keydown', onKey);
       if (val) haptic(8);
-      ov.classList.remove('show'); ov.onclick = null; resolve(val);
+      closeLayer('dialogOverlay'); ov.onclick = null; resolve(val);
     };
-    document.addEventListener('keydown', onKey);
     $('#dlgCancel').onclick = () => done(false);
     $('#dlgOk').onclick = () => done(true);
     ov.onclick = e => { if (e.target === ov) done(false); };
+    openLayer('dialogOverlay','#dlgCancel');
   });
 }
-
 function uiPrompt(title, defaultVal = '', placeholder = '') {
   return new Promise(resolve => {
     const ov = $('#dialogOverlay'), box = $('#dialogBox');
@@ -1257,14 +1347,32 @@ function uiPrompt(title, defaultVal = '', placeholder = '') {
         <button class="dialog-cancel" id="dlgCancel" type="button">取消</button>
         <button class="dialog-ok" id="dlgOk" type="button">确定</button>
       </div>`;
-    ov.classList.add('show');
     const inp = $('#dlgInput');
-    const done = val => { if (val !== null) haptic(6); ov.classList.remove('show'); ov.onclick = null; resolve(val); };
+    const done = val => { if (val !== null) haptic(6); closeLayer('dialogOverlay'); ov.onclick = null; resolve(val); };
     $('#dlgCancel').onclick = () => done(null);
     $('#dlgOk').onclick = () => done(inp.value);
-    inp.onkeydown = e => { if (isImeEnter(e)) done(inp.value); else if (e.key === 'Escape') done(null); };
+    inp.onkeydown = e => { if (isImeEnter(e)) done(inp.value); };
     ov.onclick = e => { if (e.target === ov) done(null); };
-    setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    openLayer('dialogOverlay','#dlgInput'); inp.select();
+  });
+}
+function uiEditVisit(v) {
+  return new Promise(resolve => {
+    const ov = $('#dialogOverlay'), box = $('#dialogBox');
+    box.innerHTML = `<div class="dialog-body"><h3 class="dialog-title">编辑拜访记录</h3>
+      <div class="field"><label for="dlgVisitDate">拜访日期</label><input type="date" id="dlgVisitDate" value="${esc(validDate(v.date) ? v.date : today())}"></div>
+      <div class="field"><label for="dlgVisitNote">内容</label><textarea id="dlgVisitNote" placeholder="拜访记录">${esc(v.note)}</textarea></div>
+      <p class="dialog-msg">已附加的照片及录音保持不变。</p>
+      </div><div class="dialog-actions"><button id="dlgCancel" class="dialog-cancel" type="button">取消</button><button id="dlgOk" class="dialog-ok" type="button">保存</button></div>`;
+    const done = val => { closeLayer('dialogOverlay'); ov.onclick = null; resolve(val); };
+    $('#dlgCancel').onclick = () => done(null);
+    $('#dlgOk').onclick = () => {
+      const date = $('#dlgVisitDate').value, note = $('#dlgVisitNote').value.trim();
+      if (!validDate(date) || (!note && !v.photos.length && !v.audio)) { toast('请填写有效日期及拜访内容'); return; }
+      done({date, note});
+    };
+    ov.onclick = e => { if (e.target === ov) done(null); };
+    openLayer('dialogOverlay','#dlgVisitNote');
   });
 }
 
@@ -1319,138 +1427,386 @@ function demo() {
 }
 
 function migrateDb(d) {
-  let changed = false;
-  if (!Array.isArray(d.units)) { d.units = []; return true; }
-  d.units = d.units.filter(u => u && typeof u === 'object');
-  d.units.forEach(u => {
-    if (!u.id) { u.id = uid(); changed = true; }
-    if (typeof u.name !== 'string') { u.name = '未命名单位'; changed = true; }
-    if (u.icon) {
-      const clean = safeMediaSrc(u.icon, 'image');
-      if (clean !== u.icon) { if (clean) u.icon = clean; else delete u.icon; changed = true; }
-    }
-    // 兼容旧版 3 级结构（单位 -> 实验室）：自动包进楼栋/学院层
-    if (!Array.isArray(u.buildings)) {
-      const oldLabs = Array.isArray(u.labs) ? u.labs : [];
-      u.buildings = oldLabs.length
-        ? [{ id: uid(), name: '默认学院 / 楼栋', note: '', labs: oldLabs }]
-        : [];
-      delete u.labs;
-      changed = true;
-    }
-    u.buildings = u.buildings.filter(b => b && typeof b === 'object');
-    u.buildings.forEach(b => {
-      if (!b.id) { b.id = uid(); changed = true; }
-      if (typeof b.name !== 'string') { b.name = '未命名楼栋'; changed = true; }
-      if (b.icon) {
-        const clean = safeMediaSrc(b.icon, 'image');
-        if (clean !== b.icon) { if (clean) b.icon = clean; else delete b.icon; changed = true; }
-      }
-      if (!Array.isArray(b.labs)) { b.labs = []; changed = true; }
-      b.labs = b.labs.filter(l => l && typeof l === 'object');
-      b.labs.forEach(l => {
-        if (!l.id) { l.id = uid(); changed = true; }
-        if (typeof l.name !== 'string') { l.name = '未命名房间'; changed = true; }
-        if (l.icon) {
-          const clean = safeMediaSrc(l.icon, 'image');
-          if (clean !== l.icon) { if (clean) l.icon = clean; else delete l.icon; changed = true; }
-        }
-        if (!Array.isArray(l.items)) { l.items = []; changed = true; }
-        if (!l.clients || typeof l.clients !== 'object' || Array.isArray(l.clients)) { l.clients = {}; changed = true; }
-        const wasPercent = l.coord !== 'px';
-        l.items = l.items.filter(it => it && typeof it === 'object' && (it.type === 'seat' || it.type === 'bench' || it.type === 'landmark'));
-        l.items.forEach(it => {
-          if (!it.id) { it.id = uid(); changed = true; }
-          if (wasPercent) {
-            it.x = Math.round((Number(it.x) || 0) / 100 * LEGACY_W);
-            it.y = Math.round((Number(it.y) || 0) / 100 * LEGACY_H);
-            if (it.type === 'bench' || it.type === 'landmark') {
-              it.w = Math.max(24, Math.round((Number(it.w) || 30) / 100 * LEGACY_W));
-              it.h = Math.max(24, Math.round((Number(it.h) || 12) / 100 * LEGACY_H));
-            }
-          } else {
-            if (!Number.isFinite(it.x)) { it.x = 0; changed = true; }
-            if (!Number.isFinite(it.y)) { it.y = 0; changed = true; }
-            if (it.type === 'bench' || it.type === 'landmark') {
-              if (!Number.isFinite(it.w) || it.w < 24) { it.w = it.type === 'bench' ? 200 : 68; changed = true; }
-              if (!Number.isFinite(it.h) || it.h < 24) { it.h = it.type === 'bench' ? 88 : 42; changed = true; }
-            }
-          }
-        });
-        if (wasPercent) { l.coord = 'px'; changed = true; }
-        Object.keys(l.clients).forEach(cid => {
-          const c = l.clients[cid];
-          if (!c || typeof c !== 'object') { delete l.clients[cid]; changed = true; return; }
-          if (!Array.isArray(c.photos)) { c.photos = []; changed = true; }
-          else {
-            const cleanPhotos = c.photos.map(p => safeMediaSrc(p, 'image')).filter(Boolean);
-            if (cleanPhotos.length !== c.photos.length) { c.photos = cleanPhotos; changed = true; }
-          }
-          if (!Array.isArray(c.visits)) { c.visits = []; changed = true; }
-          else {
-            c.visits = c.visits.filter(v => v && typeof v === 'object').map(v => {
-              const vp = Array.isArray(v.photos) ? v.photos.map(p => safeMediaSrc(p, 'image')).filter(Boolean) : [];
-              const va = v.audio ? (safeMediaSrc(v.audio, 'audio') || null) : null;
-              return { date: typeof v.date === 'string' ? v.date : '', note: typeof v.note === 'string' ? v.note : '', photos: vp, audio: va };
-            });
-          }
-        });
-      });
-    });
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const obj = (v, field) => { if (!isObj(v)) throw new Error(field + ' 不是对象'); return v; };
+  const arr = (v, field, optional = false) => {
+    if (v == null && optional) return [];
+    if (!Array.isArray(v)) throw new Error(field + ' 不是列表');
+    return v;
+  };
+  const id = (value, seen, field) => {
+    const k = value == null || value === '' ? uid() : value;
+    if (!safeId(k) || seen.has(k)) throw new Error(field + ' 的编号无效或重复');
+    seen.add(k); return k;
+  };
+  const media = (v, kind, field) => {
+    if (v == null || v === '') return '';
+    const clean = safeMediaSrc(v, kind);
+    if (!clean) throw new Error(field + ' 包含不支持的媒体地址');
+    return clean;
+  };
+  const icon = (v, path) => media(v, 'image', path + '图标') || undefined;
+  const photos = (v, path) => arr(v, path + '照片', true).map(p => {
+    const value = media(p, 'image', path + '照片');
+    if (!value) throw new Error(path + ' 包含空白照片');
+    return value;
   });
-  return changed;
-}
-
-let db = load();
-function load() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (raw) {
-      const d = JSON.parse(raw);
-      if (d && Array.isArray(d.units)) {
-        if (migrateDb(d)) { try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) {} }
-        return d;
-      }
+  const text = (v, path, fallback = '') => scalarText(v, path) || fallback;
+  const finite = (v, fallback, field) => {
+    if (v == null || v === '') return fallback;
+    if (typeof v !== 'number' && typeof v !== 'string') throw new Error(field + ' 坐标格式不正确');
+    const n = Number(v);
+    if (!Number.isFinite(n) || Math.abs(n) > 10000000) throw new Error(field + ' 坐标超出允许范围');
+    return n;
+  };
+  obj(d, '备份');
+  const unitIds = new Set(), buildingIds = new Set(), labIds = new Set();
+  d.units = arr(d.units, '单位').map((u, ui) => {
+    const up = '单位' + (ui + 1); obj(u, up);
+    u.id = id(u.id, unitIds, up);
+    u.name = text(u.name, up, '未命名单位');
+    u.note = text(u.note, up);
+    u.icon = icon(u.icon, up);
+    // 兼容单位直接包含房间的旧三层结构；不能悄悄抹掉同时存在的旧房间。
+    if (u.buildings == null) {
+      const oldLabs = arr(u.labs, up + '旧房间', true);
+      u.buildings = oldLabs.length ? [{ id: uid(), name: '默认学院 / 楼栋', note: '', labs: oldLabs }] : [];
+      delete u.labs;
+    } else if (Array.isArray(u.labs) && u.labs.length) {
+      throw new Error(up + ' 同时包含旧房间与新楼栋，需人工确认');
     }
-  } catch (e) {}
-  const d = demo();
-  try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch (e) {}
+    u.buildings = arr(u.buildings, up + '楼栋').map((b, bi) => {
+      const bp = up + '/楼栋' + (bi + 1); obj(b, bp);
+      b.id = id(b.id, buildingIds, bp);
+      b.name = text(b.name, bp, '未命名楼栋');
+      b.note = text(b.note, bp); b.icon = icon(b.icon, bp);
+      b.labs = arr(b.labs, bp + '房间', true).map((l, li) => {
+        const lp = bp + '/房间' + (li + 1); obj(l, lp);
+        l.id = id(l.id, labIds, lp);
+        l.name = text(l.name, lp, '未命名房间'); l.icon = icon(l.icon, lp);
+        const wasPercent = l.coord !== 'px';
+        const items = new Set();
+        l.items = arr(l.items, lp + '元素', true).map(it => {
+          obj(it, lp + '元素');
+          it.id = id(it.id, items, lp + '元素');
+          if (!['seat','bench','landmark'].includes(it.type)) throw new Error(lp + ' 包含不支持的元素类型');
+          it.x = finite(it.x, 0, lp); it.y = finite(it.y, 0, lp);
+          if (wasPercent) { it.x = Math.round(it.x / 100 * LEGACY_W); it.y = Math.round(it.y / 100 * LEGACY_H); }
+          if (it.type !== 'seat') {
+            it.label = text(it.label, lp);
+            it.w = finite(it.w, wasPercent ? 30 : (it.type === 'bench' ? 200 : 68), lp);
+            it.h = finite(it.h, wasPercent ? 12 : (it.type === 'bench' ? 88 : 42), lp);
+            if (wasPercent) { it.w = Math.round(it.w / 100 * LEGACY_W); it.h = Math.round(it.h / 100 * LEGACY_H); }
+            it.w = Math.max(24, it.w); it.h = Math.max(24, it.h);
+            if (it.type === 'landmark') it.kind = ['door','window','zone'].includes(it.kind) ? it.kind : 'zone';
+          }
+          return it;
+        });
+        l.coord = 'px';
+        const oldClients = l.clients == null ? {} : obj(l.clients, lp + '客户');
+        const clients = Object.create(null);
+        for (const [cid, c] of Object.entries(oldClients)) {
+          if (!safeId(cid)) throw new Error(lp + ' 的客户编号无效');
+          obj(c, lp + '客户');
+          c.id = cid;
+          for (const key of ['name','grade','group','phone','memo']) c[key] = text(c[key], lp + '客户');
+          c.target = ['target','nontarget','unknown'].includes(c.target) ? c.target : 'unknown';
+          c.photos = photos(c.photos, lp + '客户');
+          c.visits = arr(c.visits, lp + '拜访', true).map(v => {
+            obj(v, lp + '拜访');
+            v.date = text(v.date, lp + '拜访日期');
+            v.note = text(v.note, lp + '拜访内容');
+            v.photos = photos(v.photos, lp + '拜访');
+            v.audio = media(v.audio, 'audio', lp + '拜访录音') || null;
+            return v;
+          });
+          clients[cid] = c;
+        }
+        l.clients = clients;
+        const oldDrafts = l.visitDrafts == null ? {} : obj(l.visitDrafts, lp + '拜访草稿');
+        l.visitDrafts = Object.create(null);
+        const seatIds = new Set(l.items.filter(x => x.type === 'seat').map(x => x.id));
+        for (const [sid, draft] of Object.entries(oldDrafts)) {
+          if (!safeId(sid) || !seatIds.has(sid)) throw new Error(lp + ' 包含无对应座位的拜访草稿');
+          obj(draft, lp + '拜访草稿');
+          l.visitDrafts[sid] = { date:text(draft.date, lp), note:text(draft.note, lp), photos:photos(draft.photos,lp), audio:media(draft.audio,'audio',lp) || null };
+        }
+        const assigned = new Set();
+        for (const seat of l.items.filter(i => i.type === 'seat')) {
+          if (seat.clientId == null || seat.clientId === '') { seat.clientId = null; continue; }
+          if (!safeId(seat.clientId)) throw new Error(lp + ' 座位的客户编号无效');
+          if (!clients[seat.clientId]) throw new Error(lp + ' 有座位引用不存在的客户，已保留原始备份');
+          if (assigned.has(seat.clientId)) throw new Error(lp + ' 多个座位引用同一客户，已保留原始备份');
+          assigned.add(seat.clientId);
+        }
+        return l;
+      });
+      return b;
+    });
+    return u;
+  });
   return d;
 }
-function save() {
+
+/* 每个源站只允许一个活动写入者；其它页面等待锁，获得后从最新存档重新加载。
+   持锁期间所有保存和卸载时最后一次同步保存均使用同一条写路径。 */
+const LS_LOCK = LS_KEY + '.writer';
+const LEASE_KEY = LS_KEY + '.compat-owner', RECOVERY_KEY = LS_KEY + '.recovery';
+const leaseToken = (globalThis.crypto?.randomUUID?.() || uid()+uid()+uid()) + ':' + Date.now();
+let compatLease = false, compatOwned = false, compatOptimistic = false, resumeFromCache = false;
+
+let db, storageRaw = null, storageDamaged = false, storageOwner = false;
+let storageConflict = false, storageRelease = null, storagePending = false;
+let storageWarning = '', importBusy = false;
+function load() {
+  storageDamaged = false; storageConflict = false; storageWarning = '';
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(db));
-    return true;
+    storageRaw = localStorage.getItem(LS_KEY);
+    if (storageRaw === null) return demo();
+    return migrateDb(JSON.parse(storageRaw));
   } catch (e) {
-    toast('本地存储已满，请先导出备份或删掉部分照片/语音');
-    return false;
+    storageDamaged = true;
+    storageWarning = '原存档无法读取，未覆盖原文件。请在「备份」中下载原始数据或恢复有效备份。';
+    return { units: [] };
   }
 }
-
+function storageStatus() {
+  const guard = $('#storageGuard'), warning = $('#storageWarning');
+  if (guard) {
+    guard.hidden = storageOwner && !importBusy;
+    const status = $('#storageGuardText');
+    if ($('#storageGuardExport')) $('#storageGuardExport').hidden = importBusy;
+    if ($('#storageGuardTakeover')) $('#storageGuardTakeover').hidden = importBusy || !compatLease || storagePending;
+    if (status) status.textContent = importBusy ? '正在保留旧存档并导入，请稍候。'
+      : (compatLease ? '另一个页面可能正在编辑，或留下了未释放的编辑令牌。关闭它后本页会自动恢复。如确认旧页面已关闭，可点恢复编辑。为避免覆盖后台页面，旧令牌不会自动抢占。' : '另一个页面可能正在编辑。关闭它后，本页会自动加载最新数据并恢复编辑。');
+  }
+  if (warning) { warning.hidden = !storageWarning; warning.textContent = storageWarning; }
+  if (typeof updateLayers === 'function') updateLayers();
+}
+function failStorage(text) {
+  storageWarning = text; storageStatus(); toast(text); return false;
+}
+function save({ restore = false } = {}) {
+  if (!storageOwner) return failStorage('当前页面未持有编辑权限，未写入数据');
+  if (storageConflict) return failStorage('其他页面已修改存档，请先导出本页数据，再刷新页面');
+  if (compatLease) {
+    try {
+      const owner = localStorage.getItem(LEASE_KEY);
+      if ((!compatOptimistic && owner !== leaseToken) || (compatOptimistic && owner && owner !== leaseToken)) {
+        storageConflict = true;
+        return failStorage('兼容模式的编辑权限已变化，请导出本页数据后刷新');
+      }
+    } catch (e) { return failStorage('无法核对编辑权限，原存档未覆盖'); }
+  }
+  if (storageDamaged && !restore) return failStorage('原始存档已保留，请先恢复有效备份');
+  try {
+    if (localStorage.getItem(LS_KEY) !== storageRaw) {
+      storageConflict = true;
+      return failStorage('存档已在其他页面更新；本页未覆盖，请先导出并刷新');
+    }
+    const next = JSON.stringify(db);
+    if (next !== storageRaw) localStorage.setItem(LS_KEY, next);
+    storageRaw = next;
+  } catch (e) {
+    return failStorage('保存失败：本地存储已满或不可用，请保留当前页面并先导出备份');
+  }
+  if (restore) storageDamaged = false;
+  storageWarning = compatOptimistic ? '兼容模式无法建立独占令牌，请仅保留一个编辑页面。' : '';
+  storageStatus();
+  commitPendingHistory();
+  return true;
+}
+function enterWritable() {
+  storageOwner = true;
+  if (resumeFromCache) {
+    resumeFromCache = false;
+    let same = false;
+    try { same = localStorage.getItem(LS_KEY) === storageRaw; } catch {}
+    const ctx = clientEditor;
+    const hasPending = ctx && (ctx.dirtyFields || ctx.dirtyDraft || ctx.pendingClient.size || ctx.pendingVisit.size || ctx.rec);
+    if (same) {
+      storageConflict = false; storageStatus();
+      if (ctx) flushEditor(ctx);
+      return;
+    }
+    if (hasPending) {
+      storageConflict = true;
+      failStorage('返回页面时发现存档已更新，未保存草稿仍在本页，请先导出再刷新');
+      return;
+    }
+    if (ctx) { clearTimeout(ctx.saveTimer); clientEditor = null; }
+    for (const id of layerIds) $('#' + id).classList.remove('show');
+    layerReturns.clear(); $('#sheet').classList.remove('client-sheet');
+  }
+  db = load();
+  state.history.clear(); state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null;
+  state.sorting = false; state.selectedIds.clear(); state.selectedBenchId = null;
+  if (compatOptimistic && !storageWarning) storageWarning = '兼容模式无法建立独占令牌，请仅保留一个编辑页面。';
+  render(); storageStatus();
+  if (storageRaw === null && !storageDamaged) save();
+}
+async function claimCompat(force = false) {
+  if (storageOwner || storagePending) return;
+  compatLease = true;
+  storagePending = true; storageStatus();
+  try {
+    const current = localStorage.getItem(LEASE_KEY);
+    if (current && current !== leaseToken && !force) return;
+    // 兼容浏览器没有原子 Web Lock；持久令牌与短暂确认窗口用于协调合作页面，
+    // 保存仍会检查所有权和原始存档，发生冲突保留本页内存并要求导出后刷新。
+    localStorage.setItem(LEASE_KEY,leaseToken);
+    await new Promise(resolve => setTimeout(resolve,120));
+    if (localStorage.getItem(LEASE_KEY) !== leaseToken) { return; }
+    compatOwned = true; enterWritable();
+  } catch (e) {
+    // 存储满时也必须允许在单页删除数据、腾出空间；写入前继续做原始存档校验。
+    compatOptimistic = true; enterWritable();
+  } finally {
+    storagePending = false; storageStatus();
+    if (!storageOwner) {
+      try { if (!localStorage.getItem(LEASE_KEY)) queueMicrotask(() => claimCompat()); } catch {}
+    }
+  }
+}
+async function beginStorage() {
+  if (storagePending || storageOwner) return;
+  if (!resumeFromCache) { db = load(); render(); }
+  storageStatus();
+  if (!navigator.locks || !navigator.locks.request) { await claimCompat(); return; }
+  storagePending = true;
+  try {
+    await navigator.locks.request(LS_LOCK, { mode:'exclusive' }, async () => {
+      storagePending = false;
+      enterWritable();
+      await new Promise(resolve => { storageRelease = resolve; });
+      storageRelease = null; storageOwner = false; storageStatus();
+    });
+  } catch (e) {
+    storagePending = false; storageOwner = false;
+    await claimCompat();
+  }
+}
+window.addEventListener('storage', e => {
+  if (compatLease && (e.key === LEASE_KEY || e.key === null)) {
+    let owner;
+    try { owner = localStorage.getItem(LEASE_KEY); } catch {}
+    if (storageOwner && ((!compatOptimistic && owner !== leaseToken) || (compatOptimistic && owner && owner !== leaseToken))) {
+      storageConflict = true;
+      failStorage('兼容模式中其他页面获得了编辑权限。请先导出本页数据，再刷新');
+    } else if (!storageOwner && !storagePending && !owner) claimCompat();
+  }
+  if ((e.key !== LS_KEY && e.key !== null) || !storageOwner) return;
+  try {
+    if (localStorage.getItem(LS_KEY) !== storageRaw) {
+      storageConflict = true;
+      failStorage('检测到其他页面修改了存档。为避免覆盖，请先导出本页数据，再刷新');
+    }
+  } catch (e) { failStorage('无法读取本地存档，请先导出本页数据'); }
+});
+window.addEventListener('pagehide', () => {
+  if (clientEditor) flushEditor(clientEditor);
+  if (compatLease && compatOwned) {
+    try { if (localStorage.getItem(LEASE_KEY) === leaseToken) localStorage.removeItem(LEASE_KEY); } catch {}
+    compatOwned = false; storageOwner = false;
+  }
+  if (storageRelease) { const release = storageRelease; storageRelease = null; release(); }
+});
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  // 先重新取得写入权限；若页面冻结前仍有独立草稿，绝不因恢复而直接丢弃。
+  resumeFromCache = true;
+  storageOwner = false; storagePending = false;
+  beginStorage();
+});
+function openRecoveryDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('浏览器不支持恢复副本'));
+    const req = indexedDB.open('seat-map-recovery.v1', 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('backups')) req.result.createObjectStore('backups'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('恢复副本不可用'));
+    req.onblocked = () => reject(new Error('恢复副本被其他窗口占用'));
+  });
+}
+async function rememberBeforeImport(raw) {
+  if (raw === null) return;
+  const record = { raw,date:new Date().toISOString() };
+  let idb;
+  try {
+    idb = await openRecoveryDb();
+    await new Promise((resolve,reject) => {
+      const tx = idb.transaction('backups','readwrite');
+      tx.objectStore('backups').put(record,'beforeImport');
+      tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('恢复副本写入失败'));
+    });
+    // IDB 正常后不再让旧的兼容恢复副本额外占用 localStorage。
+    try { localStorage.removeItem(RECOVERY_KEY); } catch {}
+  } catch (err) {
+    // 有些受限环境禁用 IndexedDB；尝试同源的恢复键，但绝不覆盖无可恢复的旧库。
+    try { localStorage.setItem(RECOVERY_KEY,JSON.stringify(record)); }
+    catch (e) { throw new Error('无法自动保留导入前的恢复副本（请先下载原始数据，或腾出本地存储空间）'); }
+  } finally { if (idb) idb.close(); }
+}
+async function readRecovery() {
+  let record = null, idb;
+  try { record = JSON.parse(localStorage.getItem(RECOVERY_KEY) || 'null'); } catch {}
+  try {
+    idb = await openRecoveryDb();
+    const value = await new Promise((resolve,reject) => {
+      const req = idb.transaction('backups').objectStore('backups').get('beforeImport');
+      req.onsuccess = () => resolve(req.result || null); req.onerror = () => reject(req.error);
+    });
+    if (value && (!record || value.date > record.date)) record = value;
+  } catch (e) { if (!record) return null; }
+  finally { if (idb) idb.close(); }
+  return record;
+}
+function downloadJson(raw, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+  a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 const state = {
   view: 'units', unitId: null, buildingId: null, labId: null,
   tool: 'select', snap: true, filter: 'all', sorting: false,
   selectedBenchId: null, selectedIds: new Set(), highlightSeatId: null,
-  query: '', zoom: { s: 1, x: 0, y: 0 }, needsFit: true,
+  query: '', followupsExpanded: false, zoom: { s: 1, x: 0, y: 0 }, needsFit: true,
   history: new Map()
 };
 
 function labHistory(lab) {
-  if (!lab) return { undo: [], redo: [] };
+  if (!lab) return { undo: [], redo: [], revision: 0 };
   let h = state.history.get(lab.id);
-  if (!h) { h = { undo: [], redo: [] }; state.history.set(lab.id, h); }
+  if (!h) { h = { undo: [], redo: [], revision: 0 }; state.history.set(lab.id, h); }
   return h;
 }
 function snapLab(lab) {
-  return JSON.stringify({ items: lab.items, clients: lab.clients });
+  return JSON.stringify({ items: lab.items, clients: lab.clients, visitDrafts: lab.visitDrafts || {} });
 }
+let pendingHistory = null;
 function pushHistory(lab, preSnap) {
   if (!lab) return;
+  pendingHistory = { lab, pre: preSnap || snapLab(lab) };
+}
+function commitHistory(lab, preSnap) {
+  if (!lab || !preSnap || preSnap === snapLab(lab)) return;
   const h = labHistory(lab);
-  h.undo.push(preSnap || snapLab(lab));
+  h.undo.push(preSnap);
   if (h.undo.length > 25) h.undo.shift();
   h.redo.length = 0;
+  h.revision++;
+  hideActionToast();
   updateUndoBtns();
+}
+function commitPendingHistory() {
+  if (!pendingHistory) return;
+  const { lab, pre } = pendingHistory;
+  pendingHistory = null;
+  commitHistory(lab, pre);
+}
+function undoAction(lab) {
+  const revision = labHistory(lab).revision;
+  return { label: '撤销', fn: () => applyHistory('undo', lab.id, revision) };
 }
 function updateUndoBtns() {
   const lab = curLab();
@@ -1460,38 +1816,38 @@ function updateUndoBtns() {
   ub.disabled = !h.undo.length;
   rb.disabled = !h.redo.length;
 }
-function applyHistory(dir, expectedLabId) {
-  if (state.view !== 'map') return;
+function applyHistory(dir, expectedLabId, expectedRevision) {
+  if (state.view !== 'map' || $('#overlay').classList.contains('show') || $('#dialogOverlay').classList.contains('show')) return;
   if (expectedLabId && state.labId !== expectedLabId) return;
   const lab = curLab(); if (!lab) return;
   const h = labHistory(lab);
+  if (expectedRevision !== undefined && expectedRevision !== h.revision) { toast('操作已更新，请使用当前撤销按钮'); return; }
   const src = dir === 'undo' ? h.undo : h.redo;
   const dst = dir === 'undo' ? h.redo : h.undo;
   if (!src.length) return;
   const curSnap = snapLab(lab);
   const nextSnap = src.pop();
   const next = JSON.parse(nextSnap);
-  lab.items = next.items; lab.clients = next.clients;
+  lab.items = next.items; lab.clients = Object.assign(Object.create(null), next.clients); lab.visitDrafts = Object.assign(Object.create(null),next.visitDrafts || {});
   if (!save()) {
     const prev = JSON.parse(curSnap);
-    lab.items = prev.items; lab.clients = prev.clients;
+    lab.items = prev.items; lab.clients = Object.assign(Object.create(null), prev.clients); lab.visitDrafts = Object.assign(Object.create(null),prev.visitDrafts || {});
     src.push(nextSnap);
     return;
   }
   dst.push(curSnap);
   if (dst.length > 25) dst.shift();
+  h.revision++; hideActionToast();
   state.selectedBenchId = null; state.selectedIds.clear();
   haptic(7);
   renderMap();
   toast(dir === 'undo' ? '已撤销' : '已重做');
 }
 function rollbackLatestHistory(lab) {
-  if (!lab) return;
-  const h = labHistory(lab);
-  if (!h.undo.length) return;
-  const prev = JSON.parse(h.undo.pop());
-  lab.items = prev.items;
-  lab.clients = prev.clients;
+  if (!lab || !pendingHistory || pendingHistory.lab !== lab) return;
+  const prev = JSON.parse(pendingHistory.pre);
+  pendingHistory = null;
+  lab.items = prev.items; lab.clients = Object.assign(Object.create(null), prev.clients); lab.visitDrafts = Object.assign(Object.create(null),prev.visitDrafts || {});
   updateUndoBtns();
 }
 
@@ -1515,7 +1871,7 @@ function labStats(lab) {
     if (c.target === 'target') target++;
     else if (c.target === 'nontarget') nontarget++;
     else unknown++;
-    (c.visits || []).forEach(v => { if (v.date && DATE_RE.test(v.date) && v.date > latest) latest = v.date; });
+    (c.visits || []).forEach(v => { if (validDate(v.date) && v.date > latest) latest = v.date; });
   });
   return { target, nontarget, unknown, vacant, seats: target + nontarget + unknown + vacant, benches, latest };
 }
@@ -1602,7 +1958,9 @@ function bindSortableList(listEl, arr, rerender) {
     const ni = idx + delta;
     if (idx < 0 || ni < 0 || ni >= arr.length) return;
     [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
-    haptic(5); save(); rerender();
+    if (!save()) [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
+    else haptic(5);
+    rerender();
   });
 
   listEl.querySelectorAll('.drag-handle').forEach(handle => {
@@ -1613,6 +1971,7 @@ function bindSortableList(listEl, arr, rerender) {
       if (!card) return;
       try { handle.setPointerCapture(e.pointerId); } catch {}
       const pid = e.pointerId;
+      const beforeOrder = arr.slice();
       let anchorY = e.clientY;
       card.classList.add('sort-dragging');
       haptic(8);
@@ -1660,7 +2019,7 @@ function bindSortableList(listEl, arr, rerender) {
         handle.removeEventListener('pointercancel', onUp);
         card.classList.remove('sort-dragging');
         card.style.transform = '';
-        save();
+        if (!save()) arr.splice(0, arr.length, ...beforeOrder);
         rerender();
       };
 
@@ -1679,6 +2038,7 @@ function collectFollowups() {
       const c = l.clients[it.clientId];
       if (!c || c.target !== 'target') return;
       const age = visitAgeInfo(c);
+      if (!age.due) return;
       list.push({ unit: u, building: b, lab: l, seat: it, client: c, age });
     });
   })));
@@ -1688,7 +2048,7 @@ function collectFollowups() {
     const db2 = b.age.days == null ? 9999 : b.age.days;
     return db2 - da;
   });
-  return list.slice(0, 8);
+  return list;
 }
 
 function renderUnits() {
@@ -1744,6 +2104,7 @@ function renderUnits() {
       })));
     }
     const followups = !q && !state.sorting ? collectFollowups() : [];
+    const visibleFollowups = state.followupsExpanded ? followups : followups.slice(0, 8);
 
     body.innerHTML = `
       ${!q && !state.sorting ? `
@@ -1753,10 +2114,10 @@ function renderUnits() {
           <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
         </div>
         ${followups.length ? `
-          <div class="sec-bar"><span>待跟进目标（${followups.length}）</span></div>
-          <div class="followup-rail">
-            ${followups.map(f => `
-              <div class="followup-card" data-u="${f.unit.id}" data-b="${f.building.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
+          <div class="sec-bar"><span>待跟进目标（${followups.length}）</span>${followups.length > 8 ? '<button class="text-action" id="toggleFollowups">' + (state.followupsExpanded ? '收起' : '查看全部') + '</button>' : ''}</div>
+          <div class="followup-rail ${state.followupsExpanded ? 'expanded' : ''}">
+            ${visibleFollowups.map(f => `
+              <div class="followup-card" data-u="${esc(f.unit.id)}" data-b="${esc(f.building.id)}" data-l="${esc(f.lab.id)}" data-s="${esc(f.seat.id)}">
                 <div class="followup-top">
                   <div class="followup-dot">${esc(f.client.name ? f.client.name.slice(-2) : '?')}</div>
                   <div class="followup-name">${esc(f.client.name || '未命名')}</div>
@@ -1769,8 +2130,8 @@ function renderUnits() {
         <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
         <div class="card-list">
           ${matchedClients.map(h => `
-            <div class="card hit-client" data-u="${h.unit.id}" data-b="${h.building.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
-              <div class="hit-avatar ${h.client.target}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
+            <div class="card hit-client" data-u="${esc(h.unit.id)}" data-b="${esc(h.building.id)}" data-l="${esc(h.lab.id)}" data-s="${esc(h.seat.id)}">
+              <div class="hit-avatar ${esc(h.client.target)}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
               <div class="grow">
                 <div class="name">${esc(h.client.name || '未命名')}${h.client.group ? ' · ' + esc(h.client.group) : ''}</div>
                 <div class="sub">${esc(h.unit.name)} / ${esc(h.building.name)} / ${esc(h.lab.name)}</div>
@@ -1790,7 +2151,7 @@ function renderUnits() {
           const s = unitStats(x);
           const iconUrl = safeMediaSrc(x.icon, 'image');
           return `
-          <div class="card unit-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+          <div class="card unit-card ${state.sorting ? 'sorting' : ''}" data-id="${esc(x.id)}">
             <div class="card-ico ${iconUrl ? 'has-img' : ''}">${iconUrl ? `<img src="${esc(iconUrl)}" alt="">` : ICONS.school}</div>
             <div class="grow">
               <div class="name">${esc(x.name)}</div>
@@ -1803,14 +2164,15 @@ function renderUnits() {
             </div>
             ${state.sorting ? renderSortControls(idx, matchedUnits.length) : `
             <div class="card-actions">
-              <button class="card-act" data-edit="${x.id}" title="编辑">${ICONS.edit}</button>
-              <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+              <button class="card-act" data-edit="${esc(x.id)}" title="编辑">${ICONS.edit}</button>
+              <button class="card-act danger" data-del="${esc(x.id)}" title="删除">${ICONS.trash}</button>
             </div>`}
           </div>`;
         }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位/学校，点右上角「+」新建一个'}</div>`}
       </div>
       ${!q && !state.sorting ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
 
+    if ($('#toggleFollowups')) $('#toggleFollowups').onclick = () => { state.followupsExpanded = !state.followupsExpanded; renderUnitBody(); };
     const jumpToSeat = el => {
       haptic(5);
       state.unitId = el.dataset.u;
@@ -1847,7 +2209,8 @@ function renderUnits() {
         e.stopPropagation();
         const unit = db.units.find(x => x.id === el.dataset.del);
         if (await uiConfirm('删除单位「' + unit.name + '」及其全部楼栋和实验室？', '删除单位', '删除', true)) {
-          db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
+          const before = db.units; db.units = before.filter(x => x.id !== unit.id);
+          if (save()) { state.history.clear(); render(); toast('已删除单位'); } else db.units = before;
         }
       });
     }
@@ -1880,8 +2243,11 @@ function renderUnits() {
 }
 
 function compressSquareIcon(file, cb) {
+  const original = cb; let finished = false;
+  const timeout = setTimeout(() => cb(null),15000);
+  cb = value => { if (finished) return; finished = true; clearTimeout(timeout); original(value); };
   const r = new FileReader();
-  r.onerror = () => cb(null);
+  r.onerror = r.onabort = () => cb(null);
   r.onload = () => {
     const img = new Image();
     img.onload = () => {
@@ -1889,16 +2255,19 @@ function compressSquareIcon(file, cb) {
       const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
       const cv = document.createElement('canvas');
       cv.width = 192; cv.height = 192;
-      const ctx = cv.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 192, 192);
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, 192, 192);
-      cb(cv.toDataURL('image/jpeg', 0.82));
+      try {
+        const ctx = cv.getContext('2d');
+        if (!ctx || !side) { cb(null); return; }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0,0,192,192);
+        ctx.drawImage(img,sx,sy,side,side,0,0,192,192);
+        cb(cv.toDataURL('image/jpeg',0.82));
+      } catch (e) { cb(null); }
     };
     img.onerror = () => cb(null);
     img.src = r.result;
   };
-  r.readAsDataURL(file);
+  try { r.readAsDataURL(file); } catch (e) { cb(null); }
 }
 
 function iconDefaultSvg(kind) {
@@ -1927,6 +2296,7 @@ function renderIconPickerHtml(icon, kind) {
 function bindIconPicker(kind, initIcon, onChange) {
   const defSvg = iconDefaultSvg(kind);
   const sess = sheetSession;
+  let pickVersion = 0;
   let cur = safeMediaSrc(initIcon, 'image');
   const update = val => {
     if (sess !== sheetSession) return;
@@ -1950,17 +2320,23 @@ function bindIconPicker(kind, initIcon, onChange) {
       if (clr) clr.style.display = 'none';
     }
   };
+  const doneButton = $('#sheet .sheet-done'), initialLabel = doneButton?.textContent;
+  const setPicking = working => {
+    if (doneButton) { doneButton.disabled = working; doneButton.textContent = working ? '读取中…' : initialLabel; }
+  };
   const onPick = e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
+    const version = ++pickVersion; setPicking(true);
     compressSquareIcon(f, data => {
-      if (sess !== sheetSession) return;
+      if (sess !== sheetSession || version !== pickVersion) return;
+      setPicking(false);
       if (data) { update(data); haptic(5); } else toast('图片读取失败');
     });
     e.target.value = '';
   };
   $('#iconFile').onchange = onPick;
   $('#iconFile2').onchange = onPick;
-  $('#iconClear').onclick = () => { update(''); haptic(5); };
+  $('#iconClear').onclick = () => { pickVersion++; setPicking(false); update(''); haptic(5); };
 }
 
 function openNewUnitSheet() {
@@ -1980,6 +2356,7 @@ function openNewUnitSheet() {
   openSheetOverlay();
   bindIconPicker('unit', '', v => { iconData = v; });
   const doCreate = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const n = $('#nuName').value.trim(); if (!n) { $('#nuName').focus(); return; }
     db.units.push({ id: uid(), name: n, note: $('#nuNote').value.trim(), icon: iconData || undefined, buildings: [] });
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加单位'); }
@@ -1988,7 +2365,8 @@ function openNewUnitSheet() {
   $('#createUnitBtn').onclick = doCreate;
   $('#nuName').onkeydown = e => { if (isImeEnter(e)) doCreate(); };
   $('#nuNote').onkeydown = e => { if (isImeEnter(e)) doCreate(); };
-  setTimeout(() => $('#nuName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#nuName')?.focus(); },80);
 }
 
 function openNewBuildingSheet() {
@@ -2009,6 +2387,7 @@ function openNewBuildingSheet() {
   openSheetOverlay();
   bindIconPicker('bldg', '', v => { iconData = v; });
   const doCreate = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const n = $('#nbName').value.trim(); if (!n) { $('#nbName').focus(); return; }
     const b = { id: uid(), name: n, note: $('#nbNote').value.trim(), icon: iconData || undefined, labs: [] };
     u.buildings.push(b);
@@ -2018,7 +2397,8 @@ function openNewBuildingSheet() {
   $('#createBldgBtn').onclick = doCreate;
   $('#nbName').onkeydown = e => { if (isImeEnter(e)) doCreate(); };
   $('#nbNote').onkeydown = e => { if (isImeEnter(e)) doCreate(); };
-  setTimeout(() => $('#nbName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#nbName')?.focus(); },80);
 }
 
 function openBuildingEditor(bldgId) {
@@ -2040,6 +2420,7 @@ function openBuildingEditor(bldgId) {
   openSheetOverlay();
   bindIconPicker('bldg', iconData, v => { iconData = v; });
   const doSave = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const n = $('#ebName').value.trim(); if (!n) { $('#ebName').focus(); return; }
     const prev = { name: b.name, note: b.note, icon: b.icon };
     b.name = n; b.note = $('#ebNote').value.trim();
@@ -2050,7 +2431,8 @@ function openBuildingEditor(bldgId) {
   $('#saveBldgBtn').onclick = doSave;
   $('#ebName').onkeydown = e => { if (isImeEnter(e)) doSave(); };
   $('#ebNote').onkeydown = e => { if (isImeEnter(e)) doSave(); };
-  setTimeout(() => $('#ebName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#ebName')?.focus(); },80);
 }
 
 function renderBuildings() {
@@ -2089,7 +2471,7 @@ function renderBuildings() {
         const s = buildingStats(x);
         const bIcon = safeMediaSrc(x.icon, 'image');
         return `
-        <div class="card bldg-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+        <div class="card bldg-card ${state.sorting ? 'sorting' : ''}" data-id="${esc(x.id)}">
           <div class="card-ico bldg ${bIcon ? 'has-img' : ''}">${bIcon ? `<img src="${esc(bIcon)}" alt="">` : ICONS.building}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
@@ -2103,8 +2485,8 @@ function renderBuildings() {
           </div>
           ${state.sorting ? renderSortControls(idx, list.length) : `
           <div class="card-actions">
-            <button class="card-act" data-edit="${x.id}" title="编辑名称与图标">${ICONS.edit}</button>
-            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+            <button class="card-act" data-edit="${esc(x.id)}" title="编辑名称与图标">${ICONS.edit}</button>
+            <button class="card-act danger" data-del="${esc(x.id)}" title="删除">${ICONS.trash}</button>
           </div>`}
         </div>`;
       }).join('') || '<div class="empty">还没有楼栋或学院，点右上角「+」新建一个</div>'}
@@ -2137,7 +2519,8 @@ function renderBuildings() {
       e.stopPropagation();
       const b = list.find(x => x.id === el.dataset.del);
       if (await uiConfirm('删除「' + b.name + '」及其全部实验室和座位图？', '删除楼栋/学院', '删除', true)) {
-        u.buildings = u.buildings.filter(x => x.id !== b.id); save(); render(); toast('已删除楼栋/学院');
+        const before = u.buildings; u.buildings = before.filter(x => x.id !== b.id);
+        if (save()) { state.history.clear(); render(); toast('已删除楼栋/学院'); } else u.buildings = before;
       }
     });
   }
@@ -2160,6 +2543,7 @@ function openNewLabSheet() {
   openSheetOverlay();
   bindIconPicker('lab', '', v => { iconData = v; });
   const doCreate = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const v = $('#nlName').value.trim(); if (!v) { $('#nlName').focus(); return; }
     const lab = { id: uid(), name: v, icon: iconData || undefined, coord: 'px', items: [], clients: {} };
     b.labs.push(lab);
@@ -2174,7 +2558,8 @@ function openNewLabSheet() {
   };
   $('#createLabBtn').onclick = doCreate;
   $('#nlName').onkeydown = e => { if (isImeEnter(e)) doCreate(); };
-  setTimeout(() => $('#nlName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#nlName')?.focus(); },80);
 }
 
 function renderLabs() {
@@ -2212,7 +2597,7 @@ function renderLabs() {
         const s = labStats(x);
         const lIcon = safeMediaSrc(x.icon, 'image');
         return `
-        <div class="card lab-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+        <div class="card lab-card ${state.sorting ? 'sorting' : ''}" data-id="${esc(x.id)}">
           <div class="card-ico lab ${lIcon ? 'has-img' : ''}">${lIcon ? `<img src="${esc(lIcon)}" alt="">` : ICONS.flask}</div>
           <div class="grow">
             <div class="name">${esc(x.name)}</div>
@@ -2227,7 +2612,7 @@ function renderLabs() {
           ${state.sorting ? renderSortControls(idx, list.length) : `
           <div class="card-actions">
             <button class="card-act" data-rename="${x.id}" title="编辑名称与图标">${ICONS.edit}</button>
-            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+            <button class="card-act danger" data-del="${esc(x.id)}" title="删除">${ICONS.trash}</button>
           </div>`}
         </div>`;
       }).join('') || '<div class="empty">还没有实验室或自习室，点右上角「+」新建后即可画座位图</div>'}
@@ -2262,7 +2647,8 @@ function renderLabs() {
       e.stopPropagation();
       const lab = b.labs.find(x => x.id === el.dataset.del);
       if (await uiConfirm('删除「' + lab.name + '」及其座位图？', '删除实验室', '删除', true)) {
-        b.labs = b.labs.filter(x => x.id !== lab.id); save(); render(); toast('已删除实验室');
+        const before = b.labs; b.labs = before.filter(x => x.id !== lab.id);
+        if (save()) { state.history.delete(lab.id); render(); toast('已删除实验室'); } else b.labs = before;
       }
     });
   }
@@ -2286,6 +2672,7 @@ function openUnitEditor(unitId) {
   openSheetOverlay();
   bindIconPicker('unit', iconData, v => { iconData = v; });
   const doSave = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const n = $('#uName').value.trim(); if (!n) { $('#uName').focus(); return; }
     const prev = { name: unit.name, note: unit.note, icon: unit.icon };
     unit.name = n; unit.note = $('#uNote').value.trim();
@@ -2296,7 +2683,8 @@ function openUnitEditor(unitId) {
   $('#saveUnitBtn').onclick = doSave;
   $('#uName').onkeydown = e => { if (isImeEnter(e)) doSave(); };
   $('#uNote').onkeydown = e => { if (isImeEnter(e)) doSave(); };
-  setTimeout(() => $('#uName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#uName')?.focus(); },80);
 }
 
 function openLabEditor(labId) {
@@ -2317,6 +2705,7 @@ function openLabEditor(labId) {
   openSheetOverlay();
   bindIconPicker('lab', iconData, v => { iconData = v; });
   const doSave = () => {
+    if ($('#sheet .sheet-done')?.disabled) return;
     const n = $('#lName').value.trim(); if (!n) { $('#lName').focus(); return; }
     const prev = { name: lab.name, icon: lab.icon };
     lab.name = n;
@@ -2326,7 +2715,8 @@ function openLabEditor(labId) {
   };
   $('#saveLabBtn').onclick = doSave;
   $('#lName').onkeydown = e => { if (isImeEnter(e)) doSave(); };
-  setTimeout(() => $('#lName').focus(), 80);
+  const focusSession = sheetSession;
+  setTimeout(() => { if (focusSession === sheetSession) $('#lName')?.focus(); },80);
 }
 
 /* ---------- 无限画布座位图工作区 ---------- */
@@ -2397,6 +2787,7 @@ function renderMap() {
   const pan = state.zoom;
   let guideEls = [], eqEls = [], readoutEl = null, flashTimer = null, layoutAnimTimer = null;
   let snapLock = { vx: null, hy: null };
+  let minZoom = Math.min(0.15, pan.s || 1);
   let drag = null, groupDrag = null, marquee = null, resizing = null, panning = null, pinch = null, pendingPlace = null;
   let longPressTimer = null, pressVisualTimer = null, pressingEl = null, popItemId = null, ctxOpenedAt = 0;
   const pointers = new Map();
@@ -2461,7 +2852,7 @@ function renderMap() {
     const availW = Math.max(120, r.width - padX * 2);
     const availH = Math.max(120, r.height - padTop - padBottom);
     if (!lab.items.length) {
-      pan.s = 1;
+      pan.s = 1; minZoom = 0.15;
       pan.x = r.width / 2;
       pan.y = padTop + availH / 2;
       applyZoom(animate);
@@ -2476,7 +2867,9 @@ function renderMap() {
     const margin = 44;
     const bw = Math.max(160, (maxX - minX) + margin * 2);
     const bh = Math.max(160, (maxY - minY) + margin * 2);
-    const s = clamp(Math.min(availW / bw, availH / bh), 0.2, 1.2);
+    const s = Math.min(availW / bw, availH / bh, 1.2);
+    if (!(s > 0) || !Number.isFinite(s)) { toast('画布坐标无效，请检查备份'); return; }
+    minZoom = Math.min(0.15, s);
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     pan.s = s;
     pan.x = r.width / 2 - cx * s;
@@ -2626,15 +3019,14 @@ function renderMap() {
         if (!await uiConfirm(`删除已选中的 ${sel.length} 项${named ? `（含 ${named} 位已登记客户）` : ''}？`, '批量删除', '删除', true)) return;
         pushHistory(lab);
         sel.forEach(it => {
-          if (it.type === 'seat' && it.clientId) delete lab.clients[it.clientId];
+          if (it.type === 'seat') { if (it.clientId) delete lab.clients[it.clientId]; if (lab.visitDrafts) delete lab.visitDrafts[it.id]; }
         });
         const delSet = new Set(sel.map(i => i.id));
         lab.items = lab.items.filter(i => !delSet.has(i.id));
         if (!save()) { rollbackLatestHistory(lab); draw(); updateHeaderStats(); return; }
         state.selectedIds.clear();
         draw(); updateHeaderStats();
-        const delLabId = lab.id;
-        toast(`已删除 ${sel.length} 项`, { label: '撤销', fn: () => applyHistory('undo', delLabId) });
+        toast(`已删除 ${sel.length} 项`, undoAction(lab));
       };
       return;
     }
@@ -2692,8 +3084,7 @@ function renderMap() {
       if (!save()) { rollbackLatestHistory(lab); draw(); updateHeaderStats(); return; }
       state.selectedBenchId = null;
       draw(); updateHeaderStats(); haptic(7);
-      const delLabId = lab.id;
-      toast(isBench ? '已删除实验台' : '已删除地标', { label: '撤销', fn: () => applyHistory('undo', delLabId) });
+      toast(isBench ? '已删除实验台' : '已删除地标', undoAction(lab));
     };
   }
 
@@ -2709,7 +3100,7 @@ function renderMap() {
       return false;
     }
     list.forEach(it => {
-      const el = world.querySelector(`.item[data-id="${it.id}"]`);
+      const el = world.querySelector(`.item[data-id="${esc(it.id)}"]`);
       if (el) { el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; }
     });
     if (flashFn) flashFn();
@@ -2838,7 +3229,7 @@ function renderMap() {
 
   // iOS 长按 / 右键 快捷菜单（1秒拜访打卡、改状态、删元素）
   function closeContextMenu() {
-    $('#ctxOverlay').classList.remove('show');
+    closeLayer('ctxOverlay');
     $('#ctxMenu').innerHTML = '';
   }
   $('#ctxOverlay').onclick = e => {
@@ -2872,7 +3263,7 @@ function renderMap() {
         <button class="ctx-item danger" data-act="delete"><span>删除</span>${ICONS.trash}</button>`;
     }
     const vw = window.innerWidth, vh = window.innerHeight;
-    $('#ctxOverlay').classList.add('show');
+    openLayer('ctxOverlay');
     const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 240;
     const left = clamp(clientX - mw / 2, 12, vw - mw - 12);
     const top = clientY + mh + 20 > vh ? Math.max(16, clientY - mh - 12) : clientY + 12;
@@ -2896,8 +3287,7 @@ function renderMap() {
         c.visits.unshift({ date: today(), note: '现场快速打卡', photos: [], audio: null });
         if (!save()) { rollbackLatestHistory(lab); draw(); updateHeaderStats(); return; }
         draw(); updateHeaderStats(); haptic(8);
-        const actLabId = lab.id;
-        toast(`已记录「${c.name || '此座位'}」今日拜访`, { label: '撤销', fn: () => applyHistory('undo', actLabId) });
+        toast(`已记录「${c.name || '此座位'}」今日拜访`, undoAction(lab));
       } else if (act === 'target' || act === 'nontarget' || act === 'unknown') {
         pushHistory(lab);
         const c = ensureClient();
@@ -2936,14 +3326,13 @@ function renderMap() {
         draw(); haptic(6);
       } else if (act === 'delete') {
         pushHistory(lab);
-        if (it.type === 'seat' && it.clientId) delete lab.clients[it.clientId];
+        if (it.type === 'seat') { if (it.clientId) delete lab.clients[it.clientId]; if (lab.visitDrafts) delete lab.visitDrafts[it.id]; }
         lab.items = lab.items.filter(i => i.id !== it.id);
         if (!save()) { rollbackLatestHistory(lab); draw(); updateHeaderStats(); return; }
         if (state.selectedBenchId === it.id) state.selectedBenchId = null;
         state.selectedIds.delete(it.id);
         draw(); updateHeaderStats(); haptic(7);
-        const actLabId = lab.id;
-        toast('已删除', { label: '撤销', fn: () => applyHistory('undo', actLabId) });
+        toast('已删除', undoAction(lab));
       }
     });
   }
@@ -3004,7 +3393,7 @@ function renderMap() {
   $('#redoBtn').onclick = () => applyHistory('redo');
 
   function zoomAt(s, cx, cy, animate = false) {
-    const ns = clamp(s, 0.15, 3);
+    const ns = clamp(s, minZoom, 3);
     const r = canvas.getBoundingClientRect();
     const px = cx - r.left, py = cy - r.top;
     const wx = (px - pan.x) / pan.s, wy = (py - pan.y) / pan.s;
@@ -3508,6 +3897,7 @@ function renderMap() {
       if (resizing.el) {
         resizing.el.style.width = resizing.ow + 'px'; resizing.el.style.height = resizing.oh + 'px';
         resizing.el.classList.remove('resizing');
+        resizing.el.classList.toggle('vertical', resizing.oh > resizing.ow * (resizing.it.type === 'landmark' ? 1.6 : 1.8));
       }
       resizing = null;
     }
@@ -3592,11 +3982,11 @@ function renderMap() {
         if (isRect && state.selectedBenchId !== it.id) {
           state.selectedBenchId = it.id;
           draw();
-          const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
+          const refreshed = world.querySelector(`.item[data-id="${esc(it.id)}"]`);
           drag = { pid: e.pointerId, el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         } else {
           if (it.type === 'seat' && state.selectedBenchId) { state.selectedBenchId = null; draw(); }
-          const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
+          const refreshed = world.querySelector(`.item[data-id="${esc(it.id)}"]`);
           drag = { pid: e.pointerId, el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         }
         // 长按弹出 iOS 快捷菜单（座位 2.5s 防拖座误触 + 蓄力环反馈，实验台/地标 420ms）
@@ -3639,7 +4029,7 @@ function renderMap() {
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
-      const ns = clamp(pinch.s0 * d / pinch.d0, 0.15, 3);
+      const ns = clamp(pinch.s0 * d / pinch.d0, minZoom, 3);
       const r = canvas.getBoundingClientRect();
       const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
       pan.s = ns;
@@ -3919,8 +4309,30 @@ function openBenchSeatSheet(bench, onDone) {
     : [['left', '左侧一排'], ['right', '右侧一排'], ['both', '左右双侧']];
 
   const sheet = $('#sheet');
+  const plannedSeats = () => {
+    const sides = cfg.side === 'both' ? (isHoriz ? ['top','bottom'] : ['left','right']) : [cfg.side];
+    const effSpan = Math.max(span, cfg.count * 62), step = effSpan / cfg.count;
+    const result = [], current = curLab().items.filter(i => i.type === 'seat');
+    let skipped = 0;
+    sides.forEach(sd => {
+      for (let i = 0; i < cfg.count; i++) {
+        let sx, sy;
+        if (isHoriz) {
+          sx = Math.round(bench.x + bench.w / 2 - effSpan / 2 + (i + .5) * step);
+          sy = Math.round(sd === 'top' ? bench.y - cfg.gap - SEAT_R : bench.y + bench.h + cfg.gap + SEAT_R);
+        } else {
+          sy = Math.round(bench.y + bench.h / 2 - effSpan / 2 + (i + .5) * step);
+          sx = Math.round(sd === 'left' ? bench.x - cfg.gap - SEAT_R : bench.x + bench.w + cfg.gap + SEAT_R);
+        }
+        if (current.some(seat => Math.hypot(seat.x - sx, seat.y - sy) < SEAT_R * 2)
+            || result.some(seat => Math.hypot(seat.x - sx, seat.y - sy) < SEAT_R * 2)) skipped++;
+        else result.push({ x:sx, y:sy });
+      }
+    });
+    return { result, skipped };
+  };
   function paint() {
-    const total = cfg.side === 'both' ? cfg.count * 2 : cfg.count;
+    const plan = plannedSeats(), total = plan.result.length;
     const effSpan = Math.max(span, cfg.count * 62);
     const stepPx = Math.round(effSpan / cfg.count);
     const sideLabel = sideOpts.find(x => x[0] === cfg.side)[1];
@@ -3928,7 +4340,7 @@ function openBenchSeatSheet(bench, onDone) {
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <h2>沿实验台一键排座</h2>
-        <button class="sheet-done" id="genSeatsBtn">生成 ${total} 个</button>
+        <button class="sheet-done" id="genSeatsBtn" ${total ? '' : 'disabled'}>生成 ${total} 个</button>
       </div>
       <div class="sheet-card">
         <div class="field">
@@ -3954,7 +4366,7 @@ function openBenchSeatSheet(bench, onDone) {
             ${[[14, '紧贴'], [BENCH_ORBIT, '标准'], [38, '宽松']].map(([g, t]) => `<button type="button" class="chip-opt ${cfg.gap === g ? 'on' : ''}" data-g="${g}">${t}</button>`).join('')}
           </div>
         </div>
-        <div class="preview-note">将在「${esc(bench.label || '实验台')}」${sideLabel}均匀生成 ${total} 个等距空座位（中心间距约 ${stepPx}px）</div>
+        <div class="preview-note">将在「${esc(bench.label || '实验台')}」${sideLabel}生成 ${total} 个等距空座位（中心间距约 ${stepPx}px）${plan.skipped ? '；已避开 ' + plan.skipped + ' 个重叠位置' : ''}</div>
       </div>`;
 
     sheet.querySelectorAll('#bsSide button').forEach(b => b.onclick = () => { cfg.side = b.dataset.v; paint(); });
@@ -3963,29 +4375,13 @@ function openBenchSeatSheet(bench, onDone) {
     sheet.querySelectorAll('#bsPresets button').forEach(b => b.onclick = () => { cfg.count = +b.dataset.n; paint(); });
     sheet.querySelectorAll('#bsGap button').forEach(b => b.onclick = () => { cfg.gap = +b.dataset.g; paint(); });
     $('#genSeatsBtn').onclick = () => {
-      const lab = curLab();
-      pushHistory(lab);
-      haptic(8);
-      const sides = cfg.side === 'both' ? (isHoriz ? ['top', 'bottom'] : ['left', 'right']) : [cfg.side];
-      const effSpan = Math.max(span, cfg.count * 62);
-      const step = effSpan / cfg.count;
-      let added = 0;
-      sides.forEach(sd => {
-        for (let i = 0; i < cfg.count; i++) {
-          let sx, sy;
-          if (isHoriz) {
-            sx = Math.round(bench.x + bench.w / 2 - effSpan / 2 + (i + 0.5) * step);
-            sy = Math.round(sd === 'top' ? (bench.y - cfg.gap - SEAT_R) : (bench.y + bench.h + cfg.gap + SEAT_R));
-          } else {
-            sy = Math.round(bench.y + bench.h / 2 - effSpan / 2 + (i + 0.5) * step);
-            sx = Math.round(sd === 'left' ? (bench.x - cfg.gap - SEAT_R) : (bench.x + bench.w + cfg.gap + SEAT_R));
-          }
-          lab.items.push({ id: uid(), type: 'seat', x: sx, y: sy, clientId: null });
-          added++;
-        }
-      });
+      const lab = curLab(), plan = plannedSeats();
+      if (!plan.result.length) { toast('这些排座位置已有座位'); return; }
+      pushHistory(lab); haptic(8);
+      plan.result.forEach(p => lab.items.push({ id:uid(), type:'seat', x:p.x, y:p.y, clientId:null }));
       if (!save()) { rollbackLatestHistory(lab); onDone && onDone(); return; }
-      closeSimpleSheet(); onDone && onDone(); toast(`已沿台生成 ${added} 个等距座位`);
+      closeSimpleSheet(); onDone && onDone();
+      toast('已生成 ' + plan.result.length + ' 个座位' + (plan.skipped ? '，避开 ' + plan.skipped + ' 个重叠位置' : ''));
     };
   }
   paint();
@@ -3995,75 +4391,138 @@ function openBenchSeatSheet(bench, onDone) {
 /* ---------- 客户详情弹层 ---------- */
 let refreshActiveMap = null;
 let sheetSession = 0;
-let editingSeatId = null;
-let editingSeatIsNew = false;
-let editingSeatDirty = false;
-let editingSeatPreSnap = null;
-let visitDraft = { photos: [], audio: null };
-let recorder = null, recChunks = [], recStream = null, recStopPromise = null, recStopResolve = null, recPending = false;
-
+let clientEditor = null;
+const emptyVisit = () => ({ date:'', note:'', photos:[], audio:null });
+const isEditor = ctx => clientEditor === ctx && !!ctx && curLab() === ctx.lab && ctx.lab.items.includes(ctx.seat);
+function hasDraft(draft) { return !!(draft.note.trim() || draft.photos.length || draft.audio || (draft.date && draft.date !== today())); }
+function ensureAttached(ctx) {
+  if (!ctx.seat.clientId) {
+    ctx.seat.clientId = ctx.client.id;
+    ctx.lab.clients[ctx.client.id] = ctx.client;
+  }
+}
+function attachSnapshot(ctx) {
+  return { id:ctx.seat.clientId, dirty:ctx.dirtyFields };
+}
+function restoreAttach(ctx, prev) {
+  if (!prev.id && ctx.seat.clientId === ctx.client.id) {
+    delete ctx.lab.clients[ctx.client.id]; ctx.seat.clientId = null;
+  }
+  ctx.dirtyFields = prev.dirty;
+}
+function showEditorStatus(ctx, message = '', failed = false) {
+  if (!isEditor(ctx)) return;
+  ctx.saveFailed = failed;
+  const status = $('#editorSaveStatus');
+  if (status) {
+    status.hidden = !message; status.querySelector('span').textContent = message;
+    status.querySelector('button').hidden = !failed;
+  }
+}
+function flushEditor(ctx) {
+  if (!isEditor(ctx)) return true;
+  clearTimeout(ctx.saveTimer); ctx.saveTimer = null;
+  if (!ctx.dirtyFields && !ctx.dirtyDraft) return true;
+  const map = ctx.lab.visitDrafts, sid = ctx.seat.id;
+  const old = map[sid], had = Object.hasOwn(map,sid);
+  if (ctx.dirtyDraft) {
+    if (hasDraft(ctx.draft)) map[sid] = { date:ctx.draft.date || today(), note:ctx.draft.note, photos:ctx.draft.photos.slice(), audio:ctx.draft.audio };
+    else delete map[sid];
+  }
+  if (!save()) {
+    if (had) map[sid] = old; else delete map[sid];
+    showEditorStatus(ctx,'仍有未保存内容。可先导出备份、删减附件后重试。',true);
+    return false;
+  }
+  ctx.dirtyFields = false; ctx.dirtyDraft = false;
+  showEditorStatus(ctx);
+  return true;
+}
+function queueEditorSave(ctx) {
+  clearTimeout(ctx.saveTimer);
+  showEditorStatus(ctx,'正在保存…');
+  ctx.saveTimer = setTimeout(() => flushEditor(ctx), 450);
+}
+function changeClient(ctx, apply, undo) {
+  if (!isEditor(ctx)) return false;
+  const prev = attachSnapshot(ctx);
+  ensureAttached(ctx); apply(); ctx.dirtyFields = true;
+  if (flushEditor(ctx)) return true;
+  undo(); restoreAttach(ctx, prev);
+  // 此次失败的字段已经回滚，仍有未保存的文字/草稿则继续保留。
+  if (!ctx.dirtyFields && !ctx.dirtyDraft) showEditorStatus(ctx,'本次修改未保存，原内容已保留。',true);
+  return false;
+}
+function downloadEditor(ctx) {
+  if (!isEditor(ctx)) return;
+  const map = ctx.lab.visitDrafts, sid = ctx.seat.id, old = map[sid], had = Object.hasOwn(map,sid);
+  if (hasDraft(ctx.draft)) map[sid] = { date:ctx.draft.date || today(), note:ctx.draft.note, photos:ctx.draft.photos.slice(), audio:ctx.draft.audio };
+  else delete map[sid];
+  try { downloadJson(JSON.stringify(db,null,2),'座位拜访地图-当前内容-' + today() + '.json'); }
+  finally { if (had) map[sid] = old; else delete map[sid]; }
+}
 function openSheetOverlay() {
   sheetSession++;
   const sh = $('#sheet');
   if (sh) sh.scrollTop = 0;
-  $('#overlay').classList.add('show');
+  hideActionToast();
+  openLayer('overlay');
 }
-
 function openClient(seatId, brandNew) {
+  if (clientEditor) return;
   const lab = curLab();
   const seat = lab.items.find(i => i.id === seatId); if (!seat) return;
-  editingSeatPreSnap = snapLab(lab);
-  editingSeatIsNew = !seat.clientId || !lab.clients[seat.clientId];
-  editingSeatDirty = false;
-  if (editingSeatIsNew) {
-    const cid = uid();
-    lab.clients[cid] = { id: cid, name: '', grade: '', group: '', target: 'unknown', phone: '', memo: '', photos: [], visits: [] };
-    seat.clientId = cid;
-  }
-  editingSeatId = seatId;
+  if (!lab.visitDrafts) lab.visitDrafts = Object.create(null);
+  const c = seat.clientId && lab.clients[seat.clientId] || { id:uid(), name:'', grade:'', group:'', target:'unknown', phone:'', memo:'', photos:[], visits:[] };
+  const priorDraft = lab.visitDrafts[seat.id];
+  clientEditor = {
+    lab, seat, client:c, preSnap:snapLab(lab), dirtyFields:false, dirtyDraft:false,
+    draft:priorDraft ? { ...priorDraft, photos:priorDraft.photos.slice() } : emptyVisit(),
+    pendingClient:new Set(), pendingVisit:new Set(), rec:null, saveTimer:null,
+    submitting:false, closing:false, saveFailed:false, recordError:''
+  };
+  $('#sheet').classList.add('client-sheet');
   renderSheet(brandNew);
   openSheetOverlay();
 }
-
 function renderSheet(focusName, preserveDraft = false) {
-  const prevNote = preserveDraft && $('#vNote') ? $('#vNote').value : '';
-  const prevDate = preserveDraft && $('#vDate') ? $('#vDate').value : '';
-  const isRecNow = !!(recorder && recorder.state === 'recording');
-  if (!preserveDraft && isRecNow) stopRec(true);
-  const lab = curLab();
-  const seat = lab.items.find(i => i.id === editingSeatId); if (!seat) return;
-  const c = lab.clients[seat.clientId];
-  if (!Array.isArray(c.photos)) c.photos = [];
-  const sheet = $('#sheet');
+  const ctx = clientEditor;
+  if (!isEditor(ctx)) return;
+  const { lab, seat, client:c, draft:visitDraft } = ctx;
+  const prevNote = visitDraft.note, prevDate = visitDraft.date;
+  const sheet = $('#sheet'), oldScroll = preserveDraft ? sheet.scrollTop : 0;
+  const prior = preserveDraft && sheet.contains(document.activeElement) ? document.activeElement : null;
+  const priorId = prior?.id, start = prior?.selectionStart, end = prior?.selectionEnd;
   const initials = c.name ? (c.name.length <= 2 ? c.name : c.name.slice(-2)) : '?';
 
   sheet.innerHTML = `
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="sheet-avatar ${c.target}" id="sheetAvatar">${esc(initials)}</div>
+      <div class="sheet-avatar ${esc(c.target)}" id="sheetAvatar">${esc(initials)}</div>
       <h2 id="sheetTitle">${esc(c.name || '新座位客户')}</h2>
       <button class="sheet-done" id="closeSheet">完成</button>
     </div>
+    <div id="editorSaveStatus" class="editor-save-status" role="status" hidden><span></span><button class="text-action" type="button" hidden>导出当前数据</button></div>
 
     <div class="sheet-card">
       <div class="field">
         <label>是否目标客户</label>
         <div class="seg">
-          <button data-v="target" class="${c.target === 'target' ? 'on' : ''}"><i></i>目标</button>
-          <button data-v="nontarget" class="${c.target === 'nontarget' ? 'on' : ''}"><i></i>非目标</button>
-          <button data-v="unknown" class="${c.target === 'unknown' ? 'on' : ''}"><i></i>待定</button>
+          <button type="button" data-v="target" aria-pressed="${c.target === 'target'}" class="${c.target === 'target' ? 'on' : ''}"><i></i>目标</button>
+          <button type="button" data-v="nontarget" aria-pressed="${c.target === 'nontarget'}" class="${c.target === 'nontarget' ? 'on' : ''}"><i></i>非目标</button>
+          <button type="button" data-v="unknown" aria-pressed="${c.target === 'unknown'}" class="${c.target === 'unknown' ? 'on' : ''}"><i></i>待定</button>
         </div>
       </div>
       <div class="field">
-        <label>姓名</label>
+        <label for="fName">姓名</label>
         <input id="fName" value="${esc(c.name)}" placeholder="如：张三">
       </div>
       <div class="row2">
-        <div class="field"><label>年级</label><input id="fGrade" value="${esc(c.grade)}" placeholder="研一 / 博二"></div>
-        <div class="field"><label>课题组</label><input id="fGroup" value="${esc(c.group)}" placeholder="王老师组"></div>
+        <div class="field"><label for="fGrade">年级</label><input id="fGrade" value="${esc(c.grade)}" placeholder="研一 / 博二"></div>
+        <div class="field"><label for="fGroup">课题组</label><input id="fGroup" value="${esc(c.group)}" placeholder="王老师组"></div>
       </div>
       <div class="field">
-        <label>电话 / 微信</label>
+        <label for="fPhone">电话 / 微信</label>
         <div class="input-with-act">
           <input id="fPhone" value="${esc(c.phone)}" placeholder="选填">
           <a class="mini-act" id="callBtn" style="${/^[\d+\-\s]{7,}$/.test((c.phone || '').trim()) ? '' : 'display:none'}" href="tel:${esc((c.phone || '').trim().replace(/\s+/g, ''))}">${ICONS.phone}拨打</a>
@@ -4074,7 +4533,7 @@ function renderSheet(focusName, preserveDraft = false) {
 
     <div class="sheet-card">
       <div class="sheet-card-title">备注与照片<span class="sub">${c.photos.length} 张照片</span></div>
-      <div class="field"><textarea id="fMemo" placeholder="研究方向、病理染色/免疫组化需求、采购周期等">${esc(c.memo)}</textarea></div>
+      <div class="field"><textarea id="fMemo" aria-label="客户备注" placeholder="研究方向、病理染色/免疫组化需求、采购周期等">${esc(c.memo)}</textarea></div>
       <div class="photo-grid">
         ${c.photos.map((p, i) => {
           const sp = safeMediaSrc(p, 'image');
@@ -4092,8 +4551,8 @@ function renderSheet(focusName, preserveDraft = false) {
       <div class="sheet-card-title">拜访记录<span class="sub">共 ${c.visits.length} 次</span></div>
       <div class="visit-composer">
         <div class="add-visit-top">
-          <input type="date" id="vDate" value="${esc(prevDate || today())}">
-          <input type="text" id="vNote" value="${esc(prevNote)}" placeholder="这次聊了什么 / 下次何时来">
+          <input type="date" id="vDate" aria-label="拜访日期" value="${esc(prevDate || today())}">
+          <input type="text" id="vNote" aria-label="拜访内容" value="${esc(prevNote)}" placeholder="这次聊了什么 / 下次何时来">
         </div>
         <div class="vattach">
           <label class="attach-btn">${ICONS.camera}<span>照片</span><input type="file" id="vPhoto" accept="image/*" multiple hidden></label>
@@ -4114,7 +4573,7 @@ function renderSheet(focusName, preserveDraft = false) {
             ${vImgs.length ? `<div class="vphotos">${vImgs.map(p => `<img src="${esc(p)}" alt="拜访照片">`).join('')}</div>` : ''}
             ${vAud ? `<div class="vaudio"><audio controls preload="none" src="${esc(vAud)}"></audio></div>` : ''}
           </div>
-          <button class="vdel" data-i="${i}" title="删除">✕</button>
+          <div class="visit-actions"><button class="vedit" data-i="${i}" title="编辑拜访记录">编辑</button><button class="vdel" data-i="${i}" title="删除拜访">删除</button></div>
         </div>`;
       }).join('')}</div>` : '<div class="visits-empty">还没拜访记录，拜访完顺手记一笔</div>'}
     </div>
@@ -4122,6 +4581,8 @@ function renderSheet(focusName, preserveDraft = false) {
     <button class="btn danger block" id="delSeatBtn" type="button">${ICONS.trash}删除这个座位</button>`;
 
   $('#closeSheet').onclick = closeSheet;
+  $('#editorSaveStatus button').onclick = () => downloadEditor(ctx);
+  if (ctx.saveFailed) showEditorStatus(ctx,'仍有未保存内容，可先导出当前数据。',true);
   const syncContactBtns = () => {
     const ph = (c.phone || '').trim();
     $('#copyPhoneBtn').style.display = ph ? '' : 'none';
@@ -4129,9 +4590,11 @@ function renderSheet(focusName, preserveDraft = false) {
     $('#callBtn').style.display = isNum ? '' : 'none';
     if (isNum) $('#callBtn').href = 'tel:' + ph.replace(/\s+/g, '');
   };
-  const bind = (sel, key) => {
+  const bind = (sel,key) => {
     $(sel).oninput = e => {
-      c[key] = e.target.value; editingSeatDirty = true; save();
+      if (!isEditor(ctx)) return;
+      ensureAttached(ctx); c[key] = e.target.value;
+      ctx.dirtyFields = true; queueEditorSave(ctx);
       if (key === 'name') {
         $('#sheetTitle').textContent = c.name || '新座位客户';
         $('#sheetAvatar').textContent = c.name ? (c.name.length <= 2 ? c.name : c.name.slice(-2)) : '?';
@@ -4139,65 +4602,78 @@ function renderSheet(focusName, preserveDraft = false) {
       }
       if (key === 'phone') syncContactBtns();
     };
+    $(sel).onblur = () => { if (isEditor(ctx)) flushEditor(ctx); };
   };
-  bind('#fName', 'name'); bind('#fGrade', 'grade'); bind('#fGroup', 'group'); bind('#fPhone', 'phone'); bind('#fMemo', 'memo');
+  bind('#fName','name'); bind('#fGrade','grade'); bind('#fGroup','group'); bind('#fPhone','phone'); bind('#fMemo','memo');
 
   $('#copyPhoneBtn').onclick = () => copyText((c.phone || '').trim());
   sheet.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-    c.target = b.dataset.v; editingSeatDirty = true; save(); haptic(5);
-    sheet.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+    if (!isEditor(ctx) || ctx.closing || ctx.submitting || c.target === b.dataset.v) return;
+    const old = c.target;
+    if (!changeClient(ctx, () => { c.target = b.dataset.v; }, () => { c.target = old; })) return;
+    haptic(5);
+    sheet.querySelectorAll('.seg button').forEach(x => { x.classList.toggle('on',x === b); x.setAttribute('aria-pressed',String(x===b)); });
     $('#sheetAvatar').className = 'sheet-avatar ' + c.target;
     refreshSeatVisual(seat.id);
   });
-  sheet.querySelectorAll('.vdel').forEach(b => b.onclick = () => {
-    c.visits.splice(+b.dataset.i, 1); editingSeatDirty = true; save(); renderSheet(false, true); toast('已删除该条记录');
+  sheet.querySelectorAll('.vdel').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.i, v = c.visits[i];
+    if (!v || !await uiConfirm('确定删除这条拜访记录及随附的照片、录音？','删除拜访','删除')) return;
+    if (!isEditor(ctx)) return;
+    if (changeClient(ctx, () => { c.visits.splice(i,1); }, () => { c.visits.splice(i,0,v); })) { renderSheet(false,true); toast('已删除该条记录'); }
+  });
+  sheet.querySelectorAll('.vedit').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.i, v = c.visits[i]; if (!v) return;
+    const edited = await uiEditVisit(v);
+    if (!edited || !isEditor(ctx) || c.visits[i] !== v) return;
+    const prev = {date:v.date,note:v.note};
+    if (changeClient(ctx, () => Object.assign(v,edited), () => Object.assign(v,prev))) { renderSheet(false,true); toast('已保存拜访修改'); }
   });
   sheet.querySelectorAll('.vphotos img, .photo-thumb img').forEach(img => img.onclick = () => openViewer(img.src));
-  $('#addVisit').onclick = async () => {
-    if (recorder && recorder.state === 'recording') await stopRec(false);
-    const note = $('#vNote').value.trim();
-    const hasAttach = visitDraft.photos.length || visitDraft.audio;
-    if (!note && !hasAttach) { $('#vNote').focus(); toast('请填写内容或添加照片/语音'); return; }
-    const entry = { date: $('#vDate').value || today(), note, photos: visitDraft.photos.slice(), audio: visitDraft.audio };
-    c.visits.unshift(entry);
-    editingSeatDirty = true;
-    if (save()) {
-      visitDraft = { photos: [], audio: null };
-      renderSheet(false, false); toast('已记一笔');
-    } else {
-      c.visits.shift();
-    }
-  };
+  $('#vNote').oninput = e => { ctx.draft.note = e.target.value; ctx.dirtyDraft = true; queueEditorSave(ctx); };
+  $('#vDate').oninput = e => { ctx.draft.date = e.target.value; ctx.dirtyDraft = true; queueEditorSave(ctx); };
+  $('#vNote').onblur = $('#vDate').onblur = () => flushEditor(ctx);
+  $('#addVisit').onclick = () => submitVisit(ctx);
   $('#vNote').onkeydown = e => { if (isImeEnter(e)) $('#addVisit').click(); };
-  $('#vPhoto').onchange = e => { addVisitPhotos(e.target.files); e.target.value = ''; };
-  $('#fPhoto').onchange = e => { addClientPhotos(c, e.target.files); e.target.value = ''; };
+  $('#vPhoto').onchange = e => { addVisitPhotos(ctx, e.target.files); e.target.value = ''; };
+  $('#fPhoto').onchange = e => { addClientPhotos(ctx, e.target.files); e.target.value = ''; };
   sheet.querySelectorAll('.pdel').forEach(b => b.onclick = () => {
-    c.photos.splice(+b.dataset.pdel, 1); editingSeatDirty = true; save(); renderSheet(false, true);
+    const i = +b.dataset.pdel, item = c.photos[i];
+    if (changeClient(ctx, () => { c.photos.splice(i,1); }, () => { c.photos.splice(i,0,item); })) renderSheet(false,true);
   });
   $('#delSeatBtn').onclick = async () => {
-    if (await uiConfirm('删除这个座位及其客户记录？', '删除座位', '删除', true)) {
-      const delLabId = lab.id;
-      const preForUndo = (editingSeatIsNew && !editingSeatDirty && editingSeatPreSnap) ? editingSeatPreSnap : undefined;
-      pushHistory(lab, preForUndo);
-      delete lab.clients[seat.clientId];
-      lab.items = lab.items.filter(i => i.id !== seat.id);
-      if (!save()) { rollbackLatestHistory(lab); return; }
-      state.selectedIds.delete(seat.id);
-      stopRec(true); visitDraft = { photos: [], audio: null }; editingSeatId = null; editingSeatIsNew = false; editingSeatDirty = false; editingSeatPreSnap = null;
-      sheetSession++;
-      $('#overlay').classList.remove('show');
-      if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
-      toast('已删除座位', { label: '撤销', fn: () => applyHistory('undo', delLabId) });
+    if (!await uiConfirm('删除这个座位及其客户记录和未提交草稿？','删除座位','删除',true) || !isEditor(ctx)) return;
+    ctx.closing = true;
+    await finishEditorJobs(ctx,true);
+    if (!isEditor(ctx)) return;
+    // 当前客户的编辑若还未安全落盘，先尝试保存；失败时不删除原数据。
+    if (!flushEditor(ctx)) { ctx.closing = false; refreshEditorControls(ctx); return; }
+    pushHistory(lab);
+    const cid = seat.clientId;
+    if (cid) delete lab.clients[cid];
+    delete lab.visitDrafts[seat.id];
+    lab.items = lab.items.filter(i => i.id !== seat.id);
+    if (!save()) {
+      rollbackLatestHistory(lab);
+      // 回滚恢复了对象图，重新绑定这个抽屉。
+      ctx.seat = lab.items.find(i => i.id === seat.id);
+      ctx.client = ctx.seat.clientId ? lab.clients[ctx.seat.clientId] : ctx.client;
+      ctx.closing = false; renderSheet(false,true); return;
     }
+    state.selectedIds.delete(seat.id);
+    clientEditor = null;
+    closeSimpleSheet();
+    if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
+    toast('已删除座位',undoAction(lab));
   };
-  bindRecorder();
-  if (preserveDraft && recorder && recorder.state === 'recording') {
-    const rb = $('#recBtn'), rt = $('#recTip');
-    if (rb) { rb.classList.add('recording'); rb.innerHTML = '<span>⏹ 停止</span>'; }
-    if (rt) rt.textContent = '正在录音，再点一下结束';
+  bindRecorder(ctx);
+  renderVisitDraft(ctx); refreshEditorControls(ctx);
+  sheet.scrollTop = oldScroll;
+  if (priorId && $('#' + priorId) && !$('#' + priorId).disabled) {
+    const field = $('#' + priorId); field.focus({preventScroll:true});
+    if (typeof start === 'number' && typeof end === 'number') try { field.setSelectionRange(start,end); } catch {}
   }
-  renderVisitDraft();
-  if (focusName) setTimeout(() => $('#fName').focus(), 80);
+  if (focusName) setTimeout(() => { if (isEditor(ctx)) $('#fName')?.focus(); },80);
 }
 
 function refreshSeatVisual(seatId) {
@@ -4214,184 +4690,255 @@ function refreshSeatVisual(seatId) {
 }
 
 function compressImage(file, cb) {
+  const original = cb; let finished = false;
+  const timeout = setTimeout(() => cb(null),15000);
+  cb = value => { if (finished) return; finished = true; clearTimeout(timeout); original(value); };
   const r = new FileReader();
-  r.onerror = () => cb(null);
+  r.onerror = r.onabort = () => cb(null);
   r.onload = () => {
     const img = new Image();
     img.onload = () => {
       const MAX = 1000;
       const s = Math.min(1, MAX / Math.max(img.width, img.height));
       const cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
-      const ctx = cv.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
-      cb(cv.toDataURL('image/jpeg', 0.72));
+      cv.width = Math.max(1,Math.round(img.width * s)); cv.height = Math.max(1,Math.round(img.height * s));
+      try {
+        const ctx = cv.getContext('2d');
+        if (!ctx) { cb(null); return; }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        cb(cv.toDataURL('image/jpeg', 0.72));
+      } catch (e) { cb(null); }
     };
     img.onerror = () => cb(null);
     img.src = r.result;
   };
-  r.readAsDataURL(file);
+  try { r.readAsDataURL(file); } catch (e) { cb(null); }
 }
 
-function addClientPhotos(c, files) {
-  const list = [...files]; if (!list.length) return;
-  const sess = sheetSession, targetSeatId = editingSeatId;
-  const prevLen = c.photos.length;
-  const pending = [];
-  let left = list.length, failed = 0;
-  list.forEach(f => compressImage(f, data => {
-    if (data) pending.push(data); else failed++;
-    if (--left > 0) return;
-    if (sess !== sheetSession || editingSeatId !== targetSeatId) return;
-    if (failed) toast(failed + ' 张图片读取失败');
-    if (pending.length) {
-      c.photos.push(...pending);
-      editingSeatDirty = true;
-      if (save()) renderSheet(false, true);
-      else c.photos.length = prevLen;
-    }
-  }));
+function imagesFor(files) {
+  return Promise.all([...files].map(file => new Promise(resolve => {
+    try { compressImage(file, value => resolve(safeMediaSrc(value) || null)); }
+    catch (e) { resolve(null); }
+  })));
 }
-
-function addVisitPhotos(files) {
-  const list = [...files]; if (!list.length) return;
-  const sess = sheetSession, targetSeatId = editingSeatId;
-  const pending = [];
-  let left = list.length, failed = 0;
-  list.forEach(f => compressImage(f, data => {
-    if (data) pending.push(data); else failed++;
-    if (--left > 0) return;
-    if (sess !== sheetSession || editingSeatId !== targetSeatId) return;
-    if (failed) toast(failed + ' 张图片读取失败');
-    if (pending.length) {
-      visitDraft.photos.push(...pending);
-      renderVisitDraft();
-    }
-  }));
+function addClientPhotos(ctx, files) {
+  if (!isEditor(ctx) || ctx.closing || ctx.submitting || !files.length) return;
+  const job = imagesFor(files).then(vals => {
+    if (!isEditor(ctx)) return;
+    const pending = vals.filter(Boolean);
+    if (pending.length !== vals.length) toast((vals.length - pending.length) + ' 张图片读取失败');
+    if (!pending.length) return;
+    const c = ctx.client, previous = c.photos.slice();
+    if (changeClient(ctx, () => c.photos.push(...pending), () => { c.photos = previous; })) renderSheet(false,true);
+  }).finally(() => { ctx.pendingClient.delete(job); refreshEditorControls(ctx); });
+  ctx.pendingClient.add(job); refreshEditorControls(ctx);
 }
-
-function renderVisitDraft() {
+function addVisitPhotos(ctx, files) {
+  if (!isEditor(ctx) || ctx.closing || ctx.submitting || !files.length) return;
+  const job = imagesFor(files).then(vals => {
+    if (!isEditor(ctx)) return;
+    const pending = vals.filter(Boolean);
+    if (pending.length !== vals.length) toast((vals.length - pending.length) + ' 张图片读取失败');
+    if (!pending.length) return;
+    ctx.draft.photos.push(...pending);
+    ctx.dirtyDraft = true;
+    renderVisitDraft(ctx); flushEditor(ctx);
+  }).finally(() => { ctx.pendingVisit.delete(job); refreshEditorControls(ctx); });
+  ctx.pendingVisit.add(job); refreshEditorControls(ctx);
+}
+function renderVisitDraft(ctx = clientEditor) {
+  if (!isEditor(ctx)) return;
   const box = $('#visitDraft'); if (!box) return;
   box.innerHTML = '';
-  visitDraft.photos.forEach((p, i) => {
-    const sp = safeMediaSrc(p, 'image'); if (!sp) return;
+  ctx.draft.photos.forEach((p, i) => {
+    const sp = safeMediaSrc(p,'image'); if (!sp) return;
     const d = document.createElement('div');
     d.className = 'thumb';
-    d.innerHTML = `<img src="${esc(sp)}" alt="待提交照片"><button title="移除">✕</button>`;
-    d.querySelector('button').onclick = () => { visitDraft.photos.splice(i, 1); renderVisitDraft(); };
-    box.appendChild(d);
+    const image = document.createElement('img'); image.src = sp; image.alt = '待提交照片';
+    const del = document.createElement('button'); del.title = '移除'; del.setAttribute('aria-label','移除待提交照片'); del.textContent = '✕';
+    del.onclick = () => { if (!isEditor(ctx) || ctx.submitting || ctx.closing) return; ctx.draft.photos.splice(i,1); ctx.dirtyDraft = true; renderVisitDraft(ctx); flushEditor(ctx); };
+    d.append(image,del); box.appendChild(d);
   });
-  const aud = safeMediaSrc(visitDraft.audio, 'audio');
+  const aud = safeMediaSrc(ctx.draft.audio,'audio');
   if (aud) {
-    const w = document.createElement('div');
-    w.style.cssText = 'display:flex;align-items:center;gap:6px';
-    w.innerHTML = `<audio controls src="${esc(aud)}"></audio><button class="a-del" type="button">移除</button>`;
-    w.querySelector('.a-del').onclick = () => { visitDraft.audio = null; renderVisitDraft(); };
-    box.appendChild(w);
+    const w = document.createElement('div'); w.style.cssText = 'display:flex;align-items:center;gap:6px';
+    const audio = document.createElement('audio'); audio.controls = true; audio.src = aud;
+    const del = document.createElement('button'); del.className = 'a-del'; del.type = 'button'; del.textContent = '移除';
+    del.onclick = () => { if (!isEditor(ctx) || ctx.submitting || ctx.closing) return; ctx.draft.audio = null; ctx.dirtyDraft = true; renderVisitDraft(ctx); flushEditor(ctx); };
+    w.append(audio,del); box.appendChild(w);
   }
 }
-
-function stopRec(discard) {
-  let wait = Promise.resolve();
-  if (recorder && recorder.state !== 'inactive') {
-    recorder._discard = !!discard;
-    if (!recStopPromise) recStopPromise = new Promise(r => { recStopResolve = r; });
-    wait = recStopPromise;
-    try { recorder.stop(); } catch (e) {
-      if (recStopResolve) { recStopResolve(); recStopResolve = null; recStopPromise = null; }
-    }
-  }
-  if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
-  const btn = $('#recBtn');
-  if (btn) { btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>'; }
-  return wait;
+function refreshEditorControls(ctx = clientEditor) {
+  if (!isEditor(ctx)) return;
+  const rb = $('#recBtn'), tip = $('#recTip'), status = ctx.rec?.state;
+  const busy = ctx.closing || ctx.submitting;
+  if ($('#closeSheet')) { $('#closeSheet').disabled = busy; $('#closeSheet').textContent = ctx.closing ? '保存中…' : '完成'; }
+  if ($('#addVisit')) { $('#addVisit').disabled = busy; $('#addVisit').textContent = ctx.submitting ? '保存中…' : '记一笔'; }
+  for (const id of ['vPhoto','fPhoto','vNote','vDate']) if ($('#'+id)) $('#'+id).disabled = busy;
+  if (!rb || !tip) return;
+  const supported = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  rb.disabled = !supported || busy || status === 'requesting' || status === 'finishing';
+  rb.classList.toggle('recording', status === 'recording');
+  rb.innerHTML = status === 'recording' ? '<span>⏹ 停止</span>' : ICONS.mic + '<span>录音</span>';
+  const messages = [];
+  if (!supported) messages.push('当前环境不支持录音（需 HTTPS 或 localhost）');
+  else if (status === 'requesting') messages.push('正在获取麦克风权限…');
+  else if (status === 'recording') messages.push('正在录音，再点一下结束');
+  else if (status === 'finishing') messages.push('正在处理录音…');
+  else if (ctx.recordError) messages.push(ctx.recordError);
+  if (ctx.pendingClient.size || ctx.pendingVisit.size) messages.push('正在处理照片…');
+  tip.textContent = messages.join(' · ');
 }
-
-function bindRecorder() {
-  const btn = $('#recBtn'), tip = $('#recTip');
-  if (!btn) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    btn.disabled = true; btn.style.opacity = '.48';
-    tip.textContent = '当前环境不支持录音（需 HTTPS 或 localhost）';
-    return;
+function finishRecording(ctx, rec, data = null, err = '') {
+  if (rec.finished) return;
+  rec.finished = true; clearTimeout(rec.finishTimer);
+  if (rec.stream) { for (const t of rec.stream.getTracks()) t.stop(); rec.stream = null; }
+  if (isEditor(ctx) && ctx.rec === rec) {
+    ctx.rec = null; ctx.recordError = err;
+    const src = safeMediaSrc(data,'audio');
+    if (!rec.discard && src) {
+      ctx.draft.audio = src; ctx.dirtyDraft = true;
+      renderVisitDraft(ctx);
+      // 在提交本次拜访的路径中，录音直接并入记录而非先单独写入草稿。
+      if (!ctx.submitting) flushEditor(ctx);
+    } else if (!rec.discard && data && !src) ctx.recordError = '录音格式不支持，未替换原有录音';
+    refreshEditorControls(ctx);
   }
-  btn.onclick = async () => {
-    if (recorder && recorder.state === 'recording') { stopRec(false); return; }
-    if (recPending) return;
-    recPending = true;
-    const startSeatId = editingSeatId;
-    let stream = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      const t = $('#recTip'); if (t) t.textContent = '未获得麦克风权限，请检查浏览器授权';
-      return;
-    } finally {
-      recPending = false;
-    }
-    if (!$('#overlay').classList.contains('show') || editingSeatId !== startSeatId) {
-      stream.getTracks().forEach(t => t.stop());
-      return;
-    }
-    recStream = stream;
-    recChunks = [];
-    let mime = '';
-    if (window.MediaRecorder.isTypeSupported) {
-      if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
-      else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
-    }
-    try { recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream); }
-    catch (err) { const t = $('#recTip'); if (t) t.textContent = '录音初始化失败'; stopRec(true); return; }
-    recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
-    recorder.onstop = () => {
-      const done = () => { if (recStopResolve) { recStopResolve(); recStopResolve = null; recStopPromise = null; } };
-      const discard = recorder && recorder._discard;
-      const type = (recorder && recorder.mimeType) || mime || 'audio/webm';
-      recorder = null;
-      if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
-      const b = $('#recBtn'), t = $('#recTip');
-      if (b) { b.classList.remove('recording'); b.innerHTML = ICONS.mic + '<span>录音</span>'; }
-      if (t) t.textContent = '';
-      if (discard || !recChunks.length) { recChunks = []; done(); return; }
-      const blob = new Blob(recChunks, { type });
-      recChunks = [];
-      const r = new FileReader();
-      r.onerror = () => done();
-      r.onload = () => { visitDraft.audio = r.result; renderVisitDraft(); done(); };
-      r.readAsDataURL(blob);
-    };
-    recorder.start();
-    const bNow = $('#recBtn'), tNow = $('#recTip');
-    if (bNow) { bNow.classList.add('recording'); bNow.innerHTML = '<span>⏹ 停止</span>'; }
-    if (tNow) tNow.textContent = '正在录音，再点一下结束';
+  rec.resolve();
+}
+function stopRec(ctx, discard = false) {
+  const rec = ctx?.rec;
+  if (!rec) return Promise.resolve();
+  rec.discard = rec.discard || discard;
+  if (rec.state === 'requesting') {
+    rec.discard = true;
+    finishRecording(ctx,rec);
+  } else if (rec.state === 'recording') {
+    rec.state = 'finishing';
+    refreshEditorControls(ctx);
+    rec.finishTimer = setTimeout(() => finishRecording(ctx,rec,null,'录音处理超时，未替换原有录音'),15000);
+    try { if (rec.recorder.state !== 'inactive') rec.recorder.stop(); }
+    catch (e) { finishRecording(ctx,rec,null,'录音停止失败，请重试'); }
+    if (rec.stream) { for (const t of rec.stream.getTracks()) t.stop(); rec.stream = null; }
+  }
+  return rec.done;
+}
+async function startRecord(ctx) {
+  if (!isEditor(ctx) || ctx.closing || ctx.submitting || ctx.rec) return;
+  let resolve;
+  const rec = {
+    state:'requesting', stream:null, recorder:null, chunks:[], discard:false, finished:false,
+    done:new Promise(r => { resolve = r; }), resolve:null
+  };
+  rec.resolve = resolve; ctx.rec = rec; ctx.recordError = '';
+  refreshEditorControls(ctx);
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch (e) { finishRecording(ctx, rec, null,'未获得麦克风权限，请检查浏览器授权'); return; }
+  if (!isEditor(ctx) || ctx.rec !== rec || rec.finished || rec.discard) {
+    for (const t of stream.getTracks()) t.stop();
+    finishRecording(ctx,rec); return;
+  }
+  rec.stream = stream;
+  let mime = '';
+  if (MediaRecorder.isTypeSupported) {
+    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
+    else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+  }
+  try { rec.recorder = mime ? new MediaRecorder(stream,{mimeType:mime}) : new MediaRecorder(stream); }
+  catch (e) { finishRecording(ctx,rec,null,'录音初始化失败'); return; }
+  const r = rec.recorder;
+  r.ondataavailable = e => { if (!rec.finished && e.data?.size) rec.chunks.push(e.data); };
+  r.onerror = () => finishRecording(ctx,rec,null,'录音失败，请重试');
+  r.onstop = () => {
+    if (rec.finished) return;
+    rec.state = 'finishing';
+    if (!rec.finishTimer) rec.finishTimer = setTimeout(() => finishRecording(ctx,rec,null,'录音处理超时，未替换原有录音'),15000);
+    refreshEditorControls(ctx);
+    if (rec.discard || !rec.chunks.length) { finishRecording(ctx,rec,null,rec.discard ? '' : '没有可保存的录音'); return; }
+    const blob = new Blob(rec.chunks,{type:r.mimeType || mime || 'audio/webm'});
+    rec.chunks = [];
+    const reader = new FileReader();
+    reader.onerror = () => finishRecording(ctx,rec,null,'录音读取失败');
+    reader.onload = () => finishRecording(ctx,rec,reader.result);
+    try { reader.readAsDataURL(blob); }
+    catch (e) { finishRecording(ctx,rec,null,'录音读取失败'); }
+  };
+  try { r.start(); rec.state = 'recording'; refreshEditorControls(ctx); }
+  catch (e) { finishRecording(ctx,rec,null,'无法开始录音'); }
+}
+function bindRecorder(ctx) {
+  const btn = $('#recBtn'); if (!btn) return;
+  btn.onclick = () => {
+    if (!isEditor(ctx)) return;
+    if (ctx.rec?.state === 'recording') stopRec(ctx,false);
+    else if (!ctx.rec) startRecord(ctx);
   };
 }
-
-function openViewer(src) { $('#viewerImg').src = src; $('#viewer').classList.add('show'); }
-$('#viewer').onclick = e => { if (e.target.id === 'viewer' || e.target.id === 'viewerClose') $('#viewer').classList.remove('show'); };
-
-function closeSimpleSheet() { sheetSession++; $('#overlay').classList.remove('show'); }
-function closeSheet() {
-  if (!editingSeatId) { closeSimpleSheet(); return; }
-  stopRec(true);
-  visitDraft = { photos: [], audio: null };
-  const lab = curLab();
-  const seat = lab && lab.items.find(i => i.id === editingSeatId);
-  if (seat && seat.clientId && editingSeatIsNew && !editingSeatDirty) {
-    delete lab.clients[seat.clientId]; seat.clientId = null;
-  } else if (lab && editingSeatDirty && editingSeatPreSnap) {
-    pushHistory(lab, editingSeatPreSnap);
-  }
-  editingSeatId = null;
-  editingSeatIsNew = false;
-  editingSeatDirty = false;
-  editingSeatPreSnap = null;
-  sheetSession++;
-  $('#overlay').classList.remove('show');
-  if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
+async function finishEditorJobs(ctx, discardRecording = false) {
+  if (ctx.rec) await stopRec(ctx,discardRecording);
+  await Promise.all([...ctx.pendingClient,...ctx.pendingVisit]);
 }
+async function submitVisit(ctx) {
+  if (!isEditor(ctx) || ctx.submitting || ctx.closing) return;
+  if (ctx.rec?.state === 'requesting') { toast('等待麦克风授权后再记一笔'); return; }
+  ctx.submitting = true; refreshEditorControls(ctx);
+  try {
+    // 必须等待已启动的媒体处理，包括刚按下停止仍在转换的录音。
+    await finishEditorJobs(ctx);
+    if (!isEditor(ctx)) return;
+    const d = ctx.draft, note = d.note.trim(), date = d.date || today();
+    if (!note && !d.photos.length && !d.audio) { toast('请填写内容或添加照片/语音'); return; }
+    if (!validDate(date)) { toast('请选择有效的拜访日期'); return; }
+    const c = ctx.client, prior = ctx.draft, attached = attachSnapshot(ctx);
+    ensureAttached(ctx);
+    c.visits.unshift({ date,note,photos:d.photos.slice(),audio:d.audio });
+    ctx.draft = emptyVisit(); ctx.dirtyDraft = true; ctx.dirtyFields = true;
+    if (!flushEditor(ctx)) {
+      c.visits.shift(); ctx.draft = prior; restoreAttach(ctx,attached); ctx.dirtyDraft = true;
+      renderVisitDraft(ctx); return;
+    }
+    renderSheet(false,false); toast('已记一笔');
+  } finally {
+    ctx.submitting = false; refreshEditorControls(ctx);
+  }
+}
+
+function openViewer(src) { const clean = safeMediaSrc(src); if (!clean) return; $('#viewerImg').src = clean; openLayer('viewer','#viewerClose'); }
+$('#viewer').onclick = e => { if (e.target.id === 'viewer' || e.target.id === 'viewerClose') closeLayer('viewer'); };
+
+function closeSimpleSheet() { sheetSession++; $('#sheet').classList.remove('client-sheet'); closeLayer('overlay'); }
+async function closeSheet() {
+  const ctx = clientEditor;
+  if (!ctx) { closeSimpleSheet(); return; }
+  if (ctx.closing || ctx.submitting) return;
+  ctx.closing = true; refreshEditorControls(ctx);
+  try {
+    await finishEditorJobs(ctx);
+    if (!isEditor(ctx)) return;
+    if (!flushEditor(ctx)) return;
+    const draftSaved = hasDraft(ctx.draft);
+    commitHistory(ctx.lab,ctx.preSnap);
+    clearTimeout(ctx.saveTimer);
+    clientEditor = null;
+    closeSimpleSheet();
+    if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
+    if (draftSaved) toast('拜访草稿已保存，下次打开可继续编辑');
+  } finally { ctx.closing = false; refreshEditorControls(ctx); }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && clientEditor) flushEditor(clientEditor);
+});
+window.addEventListener('beforeunload', e => {
+  const ctx = clientEditor;
+  if (!ctx) return;
+  const saved = flushEditor(ctx);
+  if (!saved || ctx.pendingClient.size || ctx.pendingVisit.size || ctx.rec) {
+    e.preventDefault(); e.returnValue = '';
+  }
+});
 $('#overlay').onclick = e => { if (e.target.id === 'overlay') closeSheet(); };
 
 /* 底部抽屉下拉关闭手势（仅限顶部拖柄与标题区，避免与内容滚动冲突） */
@@ -4416,7 +4963,7 @@ $('#overlay').onclick = e => { if (e.target.id === 'overlay') closeSheet(); };
     if (sy == null || (e && e.pointerId !== pid)) return;
     sheet.classList.remove('dragging-sheet');
     sheet.style.transform = '';
-    const shouldClose = dy > 78;
+    const shouldClose = e.type !== 'pointercancel' && dy > 78;
     sy = null; dy = 0; pid = null;
     if (shouldClose) closeSheet();
   };
@@ -4468,42 +5015,65 @@ $('#backupBtn').onclick = () => {
       <div class="hint" style="margin-top:6px">共 ${db.units.length} 个单位 · ${buildings} 个楼栋/学院 · ${labs} 个房间 · ${clients} 位客户（含照片与语音）</div>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
-      <button class="btn block" id="doExport">${ICONS.backup}导出 JSON 备份文件</button>
+      <button class="btn block" id="doExport">${ICONS.backup}${storageDamaged ? '下载无法读取的原始存档' : '导出 JSON 备份文件'}</button>
+      <button class="btn secondary block" id="exportPrevious" type="button">导出上次导入前的恢复副本</button>
       <button class="btn secondary block" id="doImport">导入 JSON 备份（覆盖当前）</button>
     </div>`;
   openSheetOverlay();
   $('#closeBackup').onclick = closeSimpleSheet;
   $('#doExport').onclick = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '座位拜访地图-' + today() + '.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    closeSimpleSheet(); toast('已导出备份文件');
+    try {
+      if (storageDamaged) {
+        const raw = localStorage.getItem(LS_KEY);
+        if (raw == null) { toast('未找到可读取的原始存档'); return; }
+        downloadJson(raw,'座位地图-原始存档-' + today() + '.json');
+      } else downloadJson(JSON.stringify(db,null,2),'座位拜访地图-' + today() + '.json');
+      closeSimpleSheet(); toast('已导出备份文件');
+    } catch (e) { toast('导出失败，请检查本地存储'); }
+  };
+  $('#exportPrevious').onclick = async () => {
+    try {
+      const record = await readRecovery();
+      if (!record) { toast('尚无导入前的恢复副本'); return; }
+      downloadJson(record.raw,'座位地图-上次导入前-' + record.date.slice(0,10) + '.json');
+      toast('已下载上次导入前的恢复副本');
+    } catch (e) { toast('无法读取恢复副本'); }
   };
   $('#doImport').onclick = () => { closeSimpleSheet(); $('#import').click(); };
 };
 
 $('#import').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !storageOwner || importBusy) return;
   const r = new FileReader();
+  r.onerror = () => toast('备份文件读取失败，原数据未改变');
   r.onload = async () => {
+    if (importBusy || !storageOwner || clientEditor || activeLayer()) return toast('请关闭当前编辑后再导入');
+    let d;
+    try { d = migrateDb(JSON.parse(r.result)); }
+    catch (err) { toast('导入失败：' + (err.message || 'JSON 格式不正确') + '，原库未改变'); return; }
+    if (!await uiConfirm('导入会覆盖当前全部数据。导入前将保留原存档的恢复副本，确定继续？','导入备份','覆盖导入',true)) return;
+    importBusy = true; storageStatus();
+    const prevDb = db;
+    const prevState = { view:state.view,unitId:state.unitId,buildingId:state.buildingId,labId:state.labId,sorting:state.sorting,
+      selectedIds:new Set(state.selectedIds),selectedBenchId:state.selectedBenchId,query:state.query,followupsExpanded:state.followupsExpanded,needsFit:state.needsFit };
+    let committed = false;
     try {
-      const d = JSON.parse(r.result);
-      if (!d || !Array.isArray(d.units)) throw new Error('格式不对');
-      if (!await uiConfirm('导入会覆盖当前全部数据，确定继续？', '导入备份', '覆盖导入', true)) return;
-      migrateDb(d);
-      const prevDb = db;
+      await rememberBeforeImport(storageRaw);
       db = d;
-      if (!save()) { db = prevDb; return; }
-      state.history.clear();
-      state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null; state.sorting = false; state.selectedIds.clear();
-      render(); toast('导入成功');
-    } catch (err) { toast('导入失败：JSON 文件格式不对'); }
+      state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null;
+      state.sorting = false; state.selectedIds.clear(); state.selectedBenchId = null; state.query = ''; state.followupsExpanded = false;
+      // 先验证归一化数据的实际首页渲染；此时编辑权限被安全遮罩阻断。
+      render();
+      if (!save({restore:true})) return;
+      committed = true; state.history.clear(); pendingHistory = null;
+      toast('导入成功，已保留导入前的恢复副本');
+    } catch (err) { toast('导入未完成，原库保留：' + (err.message || '无法建立恢复副本')); }
+    finally {
+      if (!committed) { db = prevDb; Object.assign(state,prevState); render(); }
+      importBusy = false; storageStatus();
+    }
   };
-  r.readAsText(f);
-  e.target.value = '';
+  try { r.readAsText(f); } catch (e) { toast('备份文件读取失败'); }
 };
 
 /* ---------- 高清实验室平面图 PNG 导出（2x Retina） ---------- */
@@ -4526,10 +5096,13 @@ function exportLabPng() {
   const contentH = Math.max(360, Math.ceil(maxY - minY + pad * 2));
   const W = contentW, H = headH + contentH + footH;
   const MAX_SIDE = 4096, MAX_PIXELS = 12000000;
-  const DPR = Math.max(0.25, Math.min(2, MAX_SIDE / Math.max(W, H), Math.sqrt(MAX_PIXELS / (W * H))));
+  const DPR = Math.min(2, MAX_SIDE / Math.max(W, H), Math.sqrt(MAX_PIXELS / (W * H)));
+  if (!(DPR > 0) || !Number.isFinite(DPR)) { toast('画布范围无效，无法导图'); return; }
   const cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(W * DPR)); cv.height = Math.max(1, Math.round(H * DPR));
+  cv.width = Math.max(1, Math.floor(W * DPR)); cv.height = Math.max(1, Math.floor(H * DPR));
+  if (cv.width > MAX_SIDE || cv.height > MAX_SIDE || cv.width * cv.height > MAX_PIXELS) { toast('导图范围超出限制'); return; }
   const ctx = cv.getContext('2d');
+  if (!ctx) { toast('无法创建导图，请缩小画布范围'); return; }
   ctx.scale(DPR, DPR);
   const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
   const rrect = (x, y, w, h, r) => {
@@ -4547,8 +5120,9 @@ function exportLabPng() {
   ctx.fillStyle = '#fafafc';
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(0,0,0,0.11)';
-  for (let gx = 20; gx < W; gx += 28) {
-    for (let gy = headH + 14; gy < H - footH; gy += 28) {
+  const dotStep = Math.max(28, 8 / DPR);
+  for (let gx = 20; gx < W; gx += dotStep) {
+    for (let gy = headH + 14; gy < H - footH; gy += dotStep) {
       ctx.beginPath(); ctx.arc(gx, gy, 1.1, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -4705,7 +5279,8 @@ function exportLabPng() {
     lx += ctx.measureText(L.t).width + 20;
   });
 
-  const url = cv.toDataURL('image/png');
+  let url;
+  try { url = cv.toDataURL('image/png'); } catch (e) { toast('导图失败，请缩小画布范围后重试'); return; }
   if (!url || !url.startsWith('data:image/png')) {
     toast('导图失败，请缩小画布元素间距后重试');
     return;
@@ -4734,7 +5309,14 @@ $('#back').onclick = () => {
   else if (state.view === 'buildings') { state.view = 'units'; render('pop'); }
 };
 
-render();
+$('#storageGuardExport').onclick = () => {
+  try { const raw = localStorage.getItem(LS_KEY); if (raw != null) downloadJson(raw, '座位原存档-' + today() + '.json'); else toast('暂无已存档的数据'); }
+  catch (e) { toast('无法读取原存档'); }
+};
+$('#storageGuardTakeover').onclick = () => {
+  if (compatLease && !storageOwner && !storagePending && window.confirm('请先关闭本网站其他页面。确认它们已关闭，并重新取得编辑权限？')) claimCompat(true);
+};
+beginStorage();
 </script>
 </body>
 </html>
