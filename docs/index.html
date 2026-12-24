@@ -2736,7 +2736,7 @@ function renderMap() {
   const elemNames = { bench: '实验台', door: '房门', window: '窗户', zone: '标识' };
   const tips = {
     select: '',
-    box: '框选或点选多项 · 整组移动 / 对齐 / 等距',
+    box: '框选或点选元素 · 移动 / 对齐 / 等距',
     seat: '快速双击空白添加座位 · 按住拖动可移动画布 · 点已有座位编辑',
     bench: '快速双击空白添加实验台 · 按住拖动可移动画布',
     door: '快速双击空白放置「房门」· 按住拖动可移动画布',
@@ -2990,8 +2990,8 @@ function renderMap() {
     // 框选多选浮条（上排 6 向对齐 + 下排等距与批量操作）
     if (state.tool === 'box') {
       const sel = lab.items.filter(i => state.selectedIds.has(i.id));
-      canvas.classList.toggle('has-stacked-bar', sel.length >= 2);
-      if (sel.length < 2) { host.innerHTML = ''; return; }
+      canvas.classList.toggle('has-stacked-bar', sel.length >= 1);
+      if (!sel.length) { host.innerHTML = ''; return; }
       host.innerHTML = `
         <div class="bench-bar stacked">
           <div class="bar-row align-row">
@@ -3011,7 +3011,11 @@ function renderMap() {
             <button class="del" id="mDel">${ICONS.trash}删(${sel.length})</button>
           </div>
         </div>`;
-      host.querySelectorAll('[data-align]').forEach(btn => btn.onclick = () => alignSelected(btn.dataset.align));
+      host.querySelectorAll('[data-align]').forEach(btn => {
+        btn.disabled = sel.length < 2;
+        if (btn.disabled) btn.title = '至少选中 2 项才可对齐';
+        else btn.onclick = () => alignSelected(btn.dataset.align);
+      });
       $('#mDistH').onclick = () => distributeSelected('h');
       $('#mDistV').onclick = () => distributeSelected('v');
       $('#mDel').onclick = async () => {
