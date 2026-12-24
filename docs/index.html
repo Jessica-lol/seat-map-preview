@@ -670,7 +670,7 @@
   .item.seat .press-ring circle {
     fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round;
     stroke-dasharray: 188.5; stroke-dashoffset: 188.5;
-    animation: pressCharge 2.25s linear forwards;
+    animation: pressCharge 2.75s linear forwards;
   }
   @keyframes pressCharge { to { stroke-dashoffset: 0; } }
   .item.seat.vacant {
@@ -3868,7 +3868,7 @@ function renderMap() {
     const itemEl = e.target.closest('.item');
     if (!itemEl) return;
     e.preventDefault();
-    // 移动端长按触发的原生 contextmenu 不抢跑，交给 longPressTimer（座位 2.5s）控制
+    // 移动端长按触发的原生 contextmenu 不抢跑，交给 longPressTimer（座位 3s）控制
     if (pointers.size > 0 || (e.pointerType && e.pointerType !== 'mouse')) return;
     if (Date.now() - ctxOpenedAt < 600) return;
     const it = curLab().items.find(i => i.id === itemEl.dataset.id);
@@ -3989,10 +3989,10 @@ function renderMap() {
           const refreshed = world.querySelector(`.item[data-id="${esc(it.id)}"]`);
           drag = { pid: e.pointerId, el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         }
-        // 长按弹出 iOS 快捷菜单（座位 2.5s 防拖座误触 + 蓄力环反馈，实验台/地标 420ms）
+        // 长按弹出 iOS 快捷菜单（座位 3s 防拖座误触 + 蓄力环反馈，实验台/地标 420ms）
         cancelLongPress();
         const cx = e.clientX, cy = e.clientY;
-        const lpDelay = it.type === 'seat' ? 2500 : 420;
+        const lpDelay = it.type === 'seat' ? 3000 : 420;
         const targetDragEl = drag.el;
         if (it.type === 'seat') {
           pressVisualTimer = setTimeout(() => {
