@@ -520,8 +520,11 @@
   .item.landmark {
     display: flex; align-items: center; justify-content: center; gap: 4px;
     border-radius: 10px; cursor: move; font-size: 12px; font-weight: 600;
-    user-select: none; transition: box-shadow .16s, border-color .16s;
+    user-select: none; overflow: hidden; padding: 2px 4px;
+    transition: box-shadow .16s, border-color .16s;
   }
+  .item.landmark.vertical { flex-direction: column; gap: 3px; padding: 4px 2px; }
+  .item.landmark.vertical span { writing-mode: vertical-rl; letter-spacing: 1px; line-height: 1; }
   .item.landmark.kind-door {
     background: rgba(255, 255, 255, .94); color: #6e6e73;
     border: 1.5px solid rgba(110, 110, 115, .36);
@@ -774,7 +777,6 @@
   }
   .snap-readout b { color: var(--guide); font-weight: 700; }
   .snap-readout .sr-blue { color: var(--primary-dark); font-weight: 700; }
-  .snap-readout b { font-weight: 700; color: var(--primary); }
 
   /* 沿台排座步进器与预设 */
   .stepper { display: inline-flex; align-items: center; gap: 4px; background: var(--fill); border-radius: 11px; padding: 3px; }
@@ -1138,32 +1140,43 @@ $('#pngBtn').innerHTML = ICONS.image + '<span>导图</span>';
 $('#backupBtn').innerHTML = ICONS.backup + '<span>备份</span>';
 
 let toastTimer = null;
+function hideActionToast() {
+  const el = $('#toast');
+  if (el && el.classList.contains('has-act')) {
+    el.classList.remove('show', 'has-act');
+    clearTimeout(toastTimer);
+  }
+}
 function toast(msg, action) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button class="toast-act" type="button">${esc(action.label)}</button>` : ''}`;
   el.classList.toggle('has-act', !!action);
   if (action) {
     el.querySelector('.toast-act').onclick = () => {
-      el.classList.remove('show');
+      el.classList.remove('show', 'has-act');
       clearTimeout(toastTimer);
       action.fn();
     };
   }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 4200 : 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show', 'has-act'), action ? 4200 : 2200);
 }
 
 function visitAgeInfo(c) {
   if (!c) return { days: null, text: '', due: false };
   let latest = '';
-  (c.visits || []).forEach(v => { if (v.date && v.date > latest) latest = v.date; });
+  (c.visits || []).forEach(v => {
+    if (v.date && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && v.date > latest) latest = v.date;
+  });
   if (!latest) return { days: null, text: c.target === 'target' ? '待首访' : '', due: c.target === 'target' };
   const t0 = new Date(today() + 'T00:00:00').getTime();
   const t1 = new Date(latest + 'T00:00:00').getTime();
-  const days = Math.max(0, Math.round((t0 - t1) / 86400000));
-  const text = days === 0 ? '今天' : (days === 1 ? '昨天' : days + '天前');
-  return { days, text, due: c.target === 'target' && days >= 14 };
+  if (Number.isNaN(t1)) return { days: null, text: '', due: false };
+  const diff = Math.round((t0 - t1) / 86400000);
+  if (diff < 0) return { days: diff, text: (-diff) + '天后', due: false };
+  const text = diff === 0 ? '今天' : (diff === 1 ? '昨天' : diff + '天前');
+  return { days: diff, text, due: c.target === 'target' && diff >= 14 };
 }
 
 function uiConfirm(message, title = '确认操作', okText = '确定', danger = true) {
@@ -1351,7 +1364,9 @@ function updateUndoBtns() {
   ub.disabled = !h.undo.length;
   rb.disabled = !h.redo.length;
 }
-function applyHistory(dir) {
+function applyHistory(dir, expectedLabId) {
+  if (state.view !== 'map') return;
+  if (expectedLabId && state.labId !== expectedLabId) return;
   const lab = curLab(); if (!lab) return;
   const h = labHistory(lab);
   const src = dir === 'undo' ? h.undo : h.redo;
@@ -1363,7 +1378,7 @@ function applyHistory(dir) {
   lab.items = next.items; lab.clients = next.clients;
   state.selectedBenchId = null; state.selectedIds.clear();
   save(); haptic(7);
-  if (state.view === 'map') renderMap();
+  renderMap();
   toast(dir === 'undo' ? '已撤销' : '已重做');
 }
 
@@ -1416,7 +1431,10 @@ function unitStats(unit) {
 
 /* ---------- 主视图路由（4级：单位 → 楼栋/学院 → 实验室/自习室 → 座位图） ---------- */
 function render(navDir) {
-  if (navDir) state.sorting = false;
+  if (navDir) {
+    state.sorting = false;
+    hideActionToast();
+  }
   const u = curUnit(), b = curBuilding(), l = curLab();
   if (state.view === 'buildings' && !u) state.view = 'units';
   if (state.view === 'labs' && !b) state.view = u ? 'buildings' : 'units';
@@ -1564,38 +1582,8 @@ function renderUnits() {
   $('#title').textContent = '座位拜访地图';
   $('#headSub').textContent = '';
   const main = $('#main');
-  const q = state.query.trim().toLowerCase();
-  if (q && state.sorting) state.sorting = false;
+  if (state.query.trim() && state.sorting) state.sorting = false;
   if (db.units.length <= 1 && state.sorting) state.sorting = false;
-
-  let totalBuildings = 0, totalLabs = 0, totalTargets = 0, totalClients = 0;
-  db.units.forEach(u => {
-    const s = unitStats(u);
-    totalBuildings += s.buildings;
-    totalLabs += s.labs;
-    totalTargets += s.target;
-    totalClients += s.target + s.nontarget + s.unknown;
-  });
-
-  const matchedUnits = db.units.filter(u =>
-    !q || u.name.toLowerCase().includes(q) || (u.note || '').toLowerCase().includes(q) ||
-    (u.buildings || []).some(b =>
-      b.name.toLowerCase().includes(q) || (b.note || '').toLowerCase().includes(q) ||
-      (b.labs || []).some(l => l.name.toLowerCase().includes(q))
-    )
-  );
-  const matchedClients = [];
-  if (q) {
-    db.units.forEach(u => (u.buildings || []).forEach(b => (b.labs || []).forEach(l => {
-      l.items.forEach(it => {
-        if (it.type !== 'seat' || !it.clientId) return;
-        const c = l.clients[it.clientId]; if (!c) return;
-        const hay = [c.name, c.group, c.grade, c.memo, c.phone].join(' ').toLowerCase();
-        if (hay.includes(q)) matchedClients.push({ unit: u, building: b, lab: l, seat: it, client: c });
-      });
-    })));
-  }
-  const followups = !q && !state.sorting ? collectFollowups() : [];
 
   main.innerHTML = `
     <div class="large-title-wrap">
@@ -1605,124 +1593,176 @@ function renderUnits() {
     <div class="search-wrap">
       ${ICONS.search}
       <input id="qInput" value="${esc(state.query)}" placeholder="搜索单位、楼栋学院、实验室或客户">
-      <button class="search-clear ${q ? 'show' : ''}" id="qClear" aria-label="清空">✕</button>
+      <button class="search-clear ${state.query.trim() ? 'show' : ''}" id="qClear" aria-label="清空">✕</button>
     </div>` : ''}
-    ${!q && !state.sorting ? `
-      <div class="summary-strip">
-        <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalBuildings} 院楼 / ${totalLabs} 室</div></div>
-        <div class="stat-box"><div class="num green">${totalTargets}</div><div class="lbl">目标客户</div></div>
-        <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
-      </div>
-      ${followups.length ? `
-        <div class="sec-bar"><span>待跟进目标（${followups.length}）</span></div>
-        <div class="followup-rail">
-          ${followups.map(f => `
-            <div class="followup-card" data-u="${f.unit.id}" data-b="${f.building.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
-              <div class="followup-top">
-                <div class="followup-dot">${esc(f.client.name ? f.client.name.slice(-2) : '?')}</div>
-                <div class="followup-name">${esc(f.client.name || '未命名')}</div>
+    <div id="unitBody"></div>`;
+
+  function renderUnitBody() {
+    const body = $('#unitBody'); if (!body) return;
+    const q = state.query.trim().toLowerCase();
+    const qClr = $('#qClear');
+    if (qClr) qClr.classList.toggle('show', !!q);
+
+    let totalBuildings = 0, totalLabs = 0, totalTargets = 0, totalClients = 0;
+    db.units.forEach(u => {
+      const s = unitStats(u);
+      totalBuildings += s.buildings;
+      totalLabs += s.labs;
+      totalTargets += s.target;
+      totalClients += s.target + s.nontarget + s.unknown;
+    });
+
+    const matchedUnits = db.units.filter(u =>
+      !q || u.name.toLowerCase().includes(q) || (u.note || '').toLowerCase().includes(q) ||
+      (u.buildings || []).some(b =>
+        b.name.toLowerCase().includes(q) || (b.note || '').toLowerCase().includes(q) ||
+        (b.labs || []).some(l => l.name.toLowerCase().includes(q))
+      )
+    );
+    const matchedClients = [];
+    if (q) {
+      db.units.forEach(u => (u.buildings || []).forEach(b => (b.labs || []).forEach(l => {
+        l.items.forEach(it => {
+          if (it.type !== 'seat' || !it.clientId) return;
+          const c = l.clients[it.clientId]; if (!c) return;
+          const hay = [c.name, c.group, c.grade, c.memo, c.phone].join(' ').toLowerCase();
+          if (hay.includes(q)) matchedClients.push({ unit: u, building: b, lab: l, seat: it, client: c });
+        });
+      })));
+    }
+    const followups = !q && !state.sorting ? collectFollowups() : [];
+
+    body.innerHTML = `
+      ${!q && !state.sorting ? `
+        <div class="summary-strip">
+          <div class="stat-box"><div class="num">${db.units.length}</div><div class="lbl">单位 / ${totalBuildings} 院楼 / ${totalLabs} 室</div></div>
+          <div class="stat-box"><div class="num green">${totalTargets}</div><div class="lbl">目标客户</div></div>
+          <div class="stat-box"><div class="num">${totalClients}</div><div class="lbl">已登记人员</div></div>
+        </div>
+        ${followups.length ? `
+          <div class="sec-bar"><span>待跟进目标（${followups.length}）</span></div>
+          <div class="followup-rail">
+            ${followups.map(f => `
+              <div class="followup-card" data-u="${f.unit.id}" data-b="${f.building.id}" data-l="${f.lab.id}" data-s="${f.seat.id}">
+                <div class="followup-top">
+                  <div class="followup-dot">${esc(f.client.name ? f.client.name.slice(-2) : '?')}</div>
+                  <div class="followup-name">${esc(f.client.name || '未命名')}</div>
+                </div>
+                <div class="followup-meta">${esc(f.building.name)} · ${esc(f.lab.name)}</div>
+                <span class="followup-tag ${f.age.due ? 'due' : ''}">${f.age.due ? '建议回访 · ' : ''}${esc(f.age.text || '目标')}</span>
+              </div>`).join('')}
+          </div>` : ''}` : ''}
+      ${q && matchedClients.length ? `
+        <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
+        <div class="card-list">
+          ${matchedClients.map(h => `
+            <div class="card hit-client" data-u="${h.unit.id}" data-b="${h.building.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
+              <div class="hit-avatar ${h.client.target}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
+              <div class="grow">
+                <div class="name">${esc(h.client.name || '未命名')}${h.client.group ? ' · ' + esc(h.client.group) : ''}</div>
+                <div class="sub">${esc(h.unit.name)} / ${esc(h.building.name)} / ${esc(h.lab.name)}</div>
               </div>
-              <div class="followup-meta">${esc(f.building.name)} · ${esc(f.lab.name)}</div>
-              <span class="followup-tag ${f.age.due ? 'due' : ''}">${f.age.due ? '建议回访 · ' : ''}${esc(f.age.text || '目标')}</span>
             </div>`).join('')}
-        </div>` : ''}` : ''}
-    ${q && matchedClients.length ? `
-      <div class="hit-group-title">匹配到的客户（${matchedClients.length}）</div>
-      <div class="card-list">
-        ${matchedClients.map(h => `
-          <div class="card hit-client" data-u="${h.unit.id}" data-b="${h.building.id}" data-l="${h.lab.id}" data-s="${h.seat.id}">
-            <div class="hit-avatar ${h.client.target}">${esc(h.client.name ? h.client.name.slice(-2) : '?')}</div>
+        </div>` : ''}
+      <div class="sec-bar">
+        <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位 / 学校'}</span>
+        ${!q ? `<div style="display:flex;align-items:center;gap:12px">
+          ${db.units.length > 1 ? `<button class="text-action ${state.sorting ? 'done-pill' : ''}" id="toggleSortBtn">${state.sorting ? '完成' : ICONS.sort + '排序'}</button>` : ''}
+          ${!state.sorting ? `<button class="text-action" id="addUnitInline">${ICONS.plus}新建单位</button>` : ''}
+        </div>` : ''}
+      </div>
+      ${state.sorting ? '<div class="sort-tip">按住右侧 ≡ 拖动调整顺序，或点上下箭头微调</div>' : ''}
+      <div class="card-list" id="unitList">
+        ${matchedUnits.map((x, idx) => {
+          const s = unitStats(x);
+          return `
+          <div class="card unit-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
+            <div class="card-ico ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.school}</div>
             <div class="grow">
-              <div class="name">${esc(h.client.name || '未命名')}${h.client.group ? ' · ' + esc(h.client.group) : ''}</div>
-              <div class="sub">${esc(h.unit.name)} / ${esc(h.building.name)} / ${esc(h.lab.name)}</div>
+              <div class="name">${esc(x.name)}</div>
+              <div class="sub">${s.buildings} 个楼栋/学院 · ${s.labs} 个房间${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
+              <div class="badges">
+                <span class="badge target"><i></i>目标 ${s.target}</span>
+                <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
+                ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
+              </div>
             </div>
-          </div>`).join('')}
-      </div>` : ''}
-    <div class="sec-bar">
-      <span>${q ? '匹配的单位（' + matchedUnits.length + '）' : '拜访单位 / 学校'}</span>
-      ${!q ? `<div style="display:flex;align-items:center;gap:12px">
-        ${db.units.length > 1 ? `<button class="text-action ${state.sorting ? 'done-pill' : ''}" id="toggleSortBtn">${state.sorting ? '完成' : ICONS.sort + '排序'}</button>` : ''}
-        ${!state.sorting ? `<button class="text-action" id="addUnitInline">${ICONS.plus}新建单位</button>` : ''}
-      </div>` : ''}
-    </div>
-    ${state.sorting ? '<div class="sort-tip">按住右侧 ≡ 拖动调整顺序，或点上下箭头微调</div>' : ''}
-    <div class="card-list" id="unitList">
-      ${matchedUnits.map((x, idx) => {
-        const s = unitStats(x);
-        return `
-        <div class="card unit-card ${state.sorting ? 'sorting' : ''}" data-id="${x.id}">
-          <div class="card-ico ${x.icon ? 'has-img' : ''}">${x.icon ? `<img src="${x.icon}" alt="">` : ICONS.school}</div>
-          <div class="grow">
-            <div class="name">${esc(x.name)}</div>
-            <div class="sub">${s.buildings} 个楼栋/学院 · ${s.labs} 个房间${x.note ? ' · ' + esc(x.note) : ''}${s.latest ? ' · 近访 ' + s.latest : ''}</div>
-            <div class="badges">
-              <span class="badge target"><i></i>目标 ${s.target}</span>
-              <span class="badge nontarget"><i></i>非目标 ${s.nontarget}</span>
-              ${s.unknown ? `<span class="badge muted">待定 ${s.unknown}</span>` : ''}
-            </div>
-          </div>
-          ${state.sorting ? renderSortControls(idx, matchedUnits.length) : `
-          <div class="card-actions">
-            <button class="card-act" data-edit="${x.id}" title="编辑">${ICONS.edit}</button>
-            <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
-          </div>`}
-        </div>`;
-      }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位/学校，点右上角「+」新建一个'}</div>`}
-    </div>
-    ${!q && !state.sorting ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
+            ${state.sorting ? renderSortControls(idx, matchedUnits.length) : `
+            <div class="card-actions">
+              <button class="card-act" data-edit="${x.id}" title="编辑">${ICONS.edit}</button>
+              <button class="card-act danger" data-del="${x.id}" title="删除">${ICONS.trash}</button>
+            </div>`}
+          </div>`;
+        }).join('') || `<div class="empty">${q ? '没有找到匹配的单位或客户' : '还没有单位/学校，点右上角「+」新建一个'}</div>`}
+      </div>
+      ${!q && !state.sorting ? `<div class="hint" style="margin-top:14px">数据保存在本机浏览器。换手机前点右上角「备份」导出 JSON 文件。</div>` : ''}`;
+
+    const jumpToSeat = el => {
+      haptic(5);
+      state.unitId = el.dataset.u;
+      state.buildingId = el.dataset.b;
+      state.labId = el.dataset.l;
+      state.highlightSeatId = el.dataset.s;
+      state.tool = 'select'; state.filter = 'all'; state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true;
+      state.view = 'map';
+      render('push');
+    };
+    body.querySelectorAll('.hit-client, .followup-card').forEach(el => el.onclick = () => jumpToSeat(el));
+
+    if ($('#toggleSortBtn')) {
+      $('#toggleSortBtn').onclick = () => {
+        state.sorting = !state.sorting;
+        haptic(6);
+        render();
+        if (!state.sorting) toast('已保存排序');
+      };
+    }
+    if (state.sorting) {
+      bindSortableList($('#unitList'), db.units, () => render());
+    } else {
+      body.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
+        if (e.target.closest('.card-actions')) return;
+        haptic(5);
+        state.unitId = el.dataset.id; state.buildingId = null; state.view = 'buildings'; render('push');
+      });
+      body.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
+        e.stopPropagation();
+        openUnitEditor(el.dataset.edit);
+      });
+      body.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
+        e.stopPropagation();
+        const unit = db.units.find(x => x.id === el.dataset.del);
+        if (await uiConfirm('删除单位「' + unit.name + '」及其全部楼栋和实验室？', '删除单位', '删除', true)) {
+          db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
+        }
+      });
+    }
+    if ($('#addUnitInline')) $('#addUnitInline').onclick = openNewUnitSheet;
+  }
+
+  renderUnitBody();
 
   const qInput = $('#qInput');
   if (qInput) {
-    qInput.oninput = e => {
-      const pos = e.target.selectionStart;
+    let composing = false;
+    qInput.addEventListener('compositionstart', () => { composing = true; });
+    qInput.addEventListener('compositionend', e => {
+      composing = false;
       state.query = e.target.value;
-      renderUnits();
-      const ni = $('#qInput'); if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
-    };
-    $('#qClear').onclick = () => { state.query = ''; renderUnits(); $('#qInput').focus(); };
-  }
-
-  const jumpToSeat = el => {
-    haptic(5);
-    state.unitId = el.dataset.u;
-    state.buildingId = el.dataset.b;
-    state.labId = el.dataset.l;
-    state.highlightSeatId = el.dataset.s;
-    state.tool = 'select'; state.filter = 'all'; state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true;
-    state.view = 'map';
-    render('push');
-  };
-  main.querySelectorAll('.hit-client, .followup-card').forEach(el => el.onclick = () => jumpToSeat(el));
-
-  if ($('#toggleSortBtn')) {
-    $('#toggleSortBtn').onclick = () => {
-      state.sorting = !state.sorting;
-      haptic(6);
-      render();
-      if (!state.sorting) toast('已保存排序');
+      renderUnitBody();
+    });
+    qInput.addEventListener('input', e => {
+      state.query = e.target.value;
+      if (composing) return;
+      renderUnitBody();
+    });
+    $('#qClear').onclick = () => {
+      state.query = '';
+      qInput.value = '';
+      renderUnitBody();
+      qInput.focus();
     };
   }
-  if (state.sorting) {
-    bindSortableList($('#unitList'), db.units, () => render());
-  } else {
-    main.querySelectorAll('.unit-card').forEach(el => el.onclick = e => {
-      if (e.target.closest('.card-actions')) return;
-      haptic(5);
-      state.unitId = el.dataset.id; state.buildingId = null; state.view = 'buildings'; render('push');
-    });
-    main.querySelectorAll('[data-edit]').forEach(el => el.onclick = e => {
-      e.stopPropagation();
-      openUnitEditor(el.dataset.edit);
-    });
-    main.querySelectorAll('[data-del]').forEach(el => el.onclick = async e => {
-      e.stopPropagation();
-      const unit = db.units.find(x => x.id === el.dataset.del);
-      if (await uiConfirm('删除单位「' + unit.name + '」及其全部楼栋和实验室？', '删除单位', '删除', true)) {
-        db.units = db.units.filter(x => x.id !== unit.id); save(); render(); toast('已删除单位');
-      }
-    });
-  }
-  if ($('#addUnitInline')) $('#addUnitInline').onclick = openNewUnitSheet;
 }
 
 function compressSquareIcon(file, cb) {
@@ -1821,6 +1861,7 @@ function openNewUnitSheet() {
     const n = $('#nuName').value.trim(); if (!n) { $('#nuName').focus(); return; }
     db.units.push({ id: uid(), name: n, note: $('#nuNote').value.trim(), icon: iconData || undefined, buildings: [] });
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加单位'); }
+    else db.units.pop();
   };
   $('#createUnitBtn').onclick = doCreate;
   $('#nuName').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
@@ -1850,6 +1891,7 @@ function openNewBuildingSheet() {
     const b = { id: uid(), name: n, note: $('#nbNote').value.trim(), icon: iconData || undefined, labs: [] };
     u.buildings.push(b);
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已添加楼栋/学院'); }
+    else u.buildings.pop();
   };
   $('#createBldgBtn').onclick = doCreate;
   $('#nbName').onkeydown = e => { if (e.key === 'Enter') doCreate(); };
@@ -1877,9 +1919,11 @@ function openBuildingEditor(bldgId) {
   bindIconPicker('bldg', iconData, v => { iconData = v; });
   $('#saveBldgBtn').onclick = () => {
     const n = $('#ebName').value.trim(); if (!n) { $('#ebName').focus(); return; }
+    const prev = { name: b.name, note: b.note, icon: b.icon };
     b.name = n; b.note = $('#ebNote').value.trim();
     if (iconData) b.icon = iconData; else delete b.icon;
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存楼栋/学院信息'); }
+    else { b.name = prev.name; b.note = prev.note; if (prev.icon) b.icon = prev.icon; else delete b.icon; }
   };
   setTimeout(() => $('#ebName').focus(), 80);
 }
@@ -1997,6 +2041,8 @@ function openNewLabSheet() {
       state.labId = lab.id; state.tool = 'select'; state.filter = 'all';
       state.selectedBenchId = null; state.selectedIds.clear(); state.needsFit = true; state.view = 'map';
       render('push'); haptic(6); toast('已进入无限画布，点「座位」或「元素」开始布局');
+    } else {
+      b.labs.pop();
     }
   };
   $('#createLabBtn').onclick = doCreate;
@@ -2112,9 +2158,11 @@ function openUnitEditor(unitId) {
   bindIconPicker('unit', iconData, v => { iconData = v; });
   $('#saveUnitBtn').onclick = () => {
     const n = $('#uName').value.trim(); if (!n) { $('#uName').focus(); return; }
+    const prev = { name: unit.name, note: unit.note, icon: unit.icon };
     unit.name = n; unit.note = $('#uNote').value.trim();
     if (iconData) unit.icon = iconData; else delete unit.icon;
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存单位信息'); }
+    else { unit.name = prev.name; unit.note = prev.note; if (prev.icon) unit.icon = prev.icon; else delete unit.icon; }
   };
   setTimeout(() => $('#uName').focus(), 80);
 }
@@ -2138,9 +2186,11 @@ function openLabEditor(labId) {
   bindIconPicker('lab', iconData, v => { iconData = v; });
   $('#saveLabBtn').onclick = () => {
     const n = $('#lName').value.trim(); if (!n) { $('#lName').focus(); return; }
+    const prev = { name: lab.name, icon: lab.icon };
     lab.name = n;
     if (iconData) lab.icon = iconData; else delete lab.icon;
     if (save()) { closeSimpleSheet(); render(); haptic(6); toast('已保存房间信息'); }
+    else { lab.name = prev.name; if (prev.icon) lab.icon = prev.icon; else delete lab.icon; }
   };
   setTimeout(() => $('#lName').focus(), 80);
 }
@@ -2213,8 +2263,8 @@ function renderMap() {
   const pan = state.zoom;
   let guideEls = [], eqEls = [], readoutEl = null, flashTimer = null, layoutAnimTimer = null;
   let snapLock = { vx: null, hy: null };
-  let drag = null, groupDrag = null, marquee = null, benchDraw = null, resizing = null, panning = null, pinch = null, pendingPlace = null;
-  let longPressTimer = null, popItemId = null;
+  let drag = null, groupDrag = null, marquee = null, resizing = null, panning = null, pinch = null, pendingPlace = null;
+  let longPressTimer = null, popItemId = null, ctxOpenedAt = 0;
   const pointers = new Map();
 
   function cancelLongPress() {
@@ -2315,7 +2365,8 @@ function renderMap() {
       const el = document.createElement('div');
       const isSel = state.selectedBenchId === it.id && state.tool === 'select';
       const isMulti = state.tool === 'box' && state.selectedIds.has(it.id);
-      el.className = 'item landmark kind-' + (it.kind || 'zone') + (dimNonSeat ? ' dimmed' : '') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
+      const isVert = it.h > it.w * 1.6;
+      el.className = 'item landmark kind-' + (it.kind || 'zone') + (isVert ? ' vertical' : '') + (dimNonSeat ? ' dimmed' : '') + (isSel ? ' selected' : '') + (isMulti ? ' multi-selected' : '') + (popItemId === it.id ? ' pop-in' : '');
       el.dataset.id = it.id;
       el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
       el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
@@ -2435,7 +2486,8 @@ function renderMap() {
         lab.items = lab.items.filter(i => !delSet.has(i.id));
         state.selectedIds.clear();
         save(); draw(); updateHeaderStats();
-        toast(`已删除 ${sel.length} 项`, { label: '撤销', fn: () => applyHistory('undo') });
+        const delLabId = lab.id;
+        toast(`已删除 ${sel.length} 项`, { label: '撤销', fn: () => applyHistory('undo', delLabId) });
       };
       return;
     }
@@ -2483,7 +2535,8 @@ function renderMap() {
       lab.items = lab.items.filter(i => i.id !== it.id);
       state.selectedBenchId = null;
       save(); draw(); updateHeaderStats(); haptic(7);
-      toast(isBench ? '已删除实验台' : '已删除地标', { label: '撤销', fn: () => applyHistory('undo') });
+      const delLabId = lab.id;
+      toast(isBench ? '已删除实验台' : '已删除地标', { label: '撤销', fn: () => applyHistory('undo', delLabId) });
     };
   }
 
@@ -2624,10 +2677,13 @@ function renderMap() {
     $('#ctxOverlay').classList.remove('show');
     $('#ctxMenu').innerHTML = '';
   }
-  $('#ctxOverlay').onclick = e => { if (e.target.id === 'ctxOverlay') closeContextMenu(); };
+  $('#ctxOverlay').onclick = e => {
+    if (e.target.id === 'ctxOverlay' && Date.now() - ctxOpenedAt > 350) closeContextMenu();
+  };
 
   function openContextMenu(it, clientX, clientY) {
     const lab = curLab(); if (!lab || !it) return;
+    ctxOpenedAt = Date.now();
     haptic(12);
     const menu = $('#ctxMenu');
     if (it.type === 'seat') {
@@ -2675,7 +2731,8 @@ function renderMap() {
         c.visits = c.visits || [];
         c.visits.unshift({ date: today(), note: '现场快速打卡', photos: [], audio: null });
         save(); draw(); updateHeaderStats(); haptic(8);
-        toast(`已为「${c.name || '此座位'}」记录今日拜访`, { label: '撤销', fn: () => applyHistory('undo') });
+        const actLabId = lab.id;
+        toast(`已为「${c.name || '此座位'}」记录今日拜访`, { label: '撤销', fn: () => applyHistory('undo', actLabId) });
       } else if (act === 'target' || act === 'nontarget' || act === 'unknown') {
         pushHistory(lab);
         const c = ensureClient();
@@ -2710,7 +2767,8 @@ function renderMap() {
         if (state.selectedBenchId === it.id) state.selectedBenchId = null;
         state.selectedIds.delete(it.id);
         save(); draw(); updateHeaderStats(); haptic(7);
-        toast('已删除', { label: '撤销', fn: () => applyHistory('undo') });
+        const actLabId = lab.id;
+        toast('已删除', { label: '撤销', fn: () => applyHistory('undo', actLabId) });
       }
     });
   }
@@ -3245,19 +3303,47 @@ function renderMap() {
     const itemEl = e.target.closest('.item');
     if (!itemEl) return;
     e.preventDefault();
+    if (Date.now() - ctxOpenedAt < 600) return;
     const it = curLab().items.find(i => i.id === itemEl.dataset.id);
     if (it) openContextMenu(it, e.clientX, e.clientY);
   });
+
+  function rollbackActiveGestures() {
+    if (drag) {
+      drag.it.x = drag.ox; drag.it.y = drag.oy;
+      if (drag.el) {
+        drag.el.style.left = drag.ox + 'px'; drag.el.style.top = drag.oy + 'px';
+        drag.el.classList.remove('dragging');
+      }
+      drag = null;
+    }
+    if (groupDrag) {
+      groupDrag.items.forEach(en => {
+        en.it.x = en.ox; en.it.y = en.oy;
+        if (en.el) { en.el.style.left = en.ox + 'px'; en.el.style.top = en.oy + 'px'; }
+      });
+      groupDrag = null;
+    }
+    if (resizing) {
+      resizing.it.w = resizing.ow; resizing.it.h = resizing.oh;
+      if (resizing.el) {
+        resizing.el.style.width = resizing.ow + 'px'; resizing.el.style.height = resizing.oh + 'px';
+        resizing.el.classList.remove('resizing');
+      }
+      resizing = null;
+    }
+    if (marquee && marquee.el) marquee.el.remove();
+    marquee = null;
+  }
 
   canvas.addEventListener('pointerdown', e => {
     if (isUiOverlay(e.target)) return;
     if (elemPop.classList.contains('show')) elemPop.classList.remove('show');
     if (e.button === 2) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2 && !benchDraw && !resizing) {
+    if (pointers.size === 2 && !resizing) {
       cancelLongPress();
-      if (drag && drag.el) drag.el.classList.remove('dragging');
-      if (marquee && marquee.el) marquee.el.remove();
+      rollbackActiveGestures();
       const [a, b] = [...pointers.values()];
       const r = canvas.getBoundingClientRect();
       const midX = (a.x + b.x) / 2 - r.left, midY = (a.y + b.y) / 2 - r.top;
@@ -3265,7 +3351,7 @@ function renderMap() {
         d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s0: pan.s,
         wx: (midX - pan.x) / pan.s, wy: (midY - pan.y) / pan.s
       };
-      drag = null; groupDrag = null; panning = null; marquee = null; pendingPlace = null;
+      panning = null; pendingPlace = null;
       clearGuides();
       return;
     }
@@ -3276,7 +3362,7 @@ function renderMap() {
       const it = lab.items.find(i => i.id === resizeEl.dataset.resize);
       if (it) {
         try { canvas.setPointerCapture(e.pointerId); } catch {}
-        resizing = { it, el: resizeEl.parentElement, sx: e.clientX, sy: e.clientY, ow: it.w, oh: it.h, preSnap: snapLab(lab), changed: false };
+        resizing = { pid: e.pointerId, it, el: resizeEl.parentElement, sx: e.clientX, sy: e.clientY, ow: it.w, oh: it.h, preSnap: snapLab(lab), changed: false };
         resizing.el.classList.add('resizing');
       }
       return;
@@ -3310,10 +3396,10 @@ function renderMap() {
           const dom = world.querySelector(`.item[data-id="${id}"]`);
           return { it: obj, el: dom, ox: obj.x, oy: obj.y };
         });
-        groupDrag = { clickedId: it.id, wasSelected, items: snapOrig, sx: e.clientX, sy: e.clientY, moved: false, preSnap: snapLab(lab) };
+        groupDrag = { pid: e.pointerId, clickedId: it.id, wasSelected, items: snapOrig, sx: e.clientX, sy: e.clientY, moved: false, preSnap: snapLab(lab) };
       } else {
         const r = canvas.getBoundingClientRect();
-        marquee = { sx: e.clientX - r.left, sy: e.clientY - r.top, cx: e.clientX - r.left, cy: e.clientY - r.top, el: null, moved: false };
+        marquee = { pid: e.pointerId, sx: e.clientX - r.left, sy: e.clientY - r.top, cx: e.clientX - r.left, cy: e.clientY - r.top, el: null, moved: false };
       }
       return;
     }
@@ -3328,11 +3414,11 @@ function renderMap() {
           state.selectedBenchId = it.id;
           draw();
           const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
-          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
+          drag = { pid: e.pointerId, el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         } else {
           if (it.type === 'seat' && state.selectedBenchId) { state.selectedBenchId = null; draw(); }
           const refreshed = world.querySelector(`.item[data-id="${it.id}"]`);
-          drag = { el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
+          drag = { pid: e.pointerId, el: refreshed || itemEl, it, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, preSnap, longFired: false };
         }
         // 长按 420ms 弹出 iOS 快捷菜单（1秒拜访打卡 / 改状态 / 删除）
         cancelLongPress();
@@ -3376,13 +3462,13 @@ function renderMap() {
       if (pendingPlace.moved) { pan.x = pendingPlace.x0 + dx; pan.y = pendingPlace.y0 + dy; applyZoom(); }
       return;
     }
-    if (panning) {
+    if (panning && panning.id === e.pointerId) {
       const dx = e.clientX - panning.sx, dy = e.clientY - panning.sy;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) panning.moved = true;
       if (panning.moved) { pan.x = panning.x0 + dx; pan.y = panning.y0 + dy; applyZoom(); }
       return;
     }
-    if (marquee) {
+    if (marquee && marquee.pid === e.pointerId) {
       const r = canvas.getBoundingClientRect();
       const cx = e.clientX - r.left, cy = e.clientY - r.top;
       marquee.cx = cx; marquee.cy = cy;
@@ -3400,7 +3486,7 @@ function renderMap() {
       }
       return;
     }
-    if (groupDrag) {
+    if (groupDrag && groupDrag.pid === e.pointerId) {
       const dx = e.clientX - groupDrag.sx, dy = e.clientY - groupDrag.sy;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) groupDrag.moved = true;
       if (groupDrag.moved) {
@@ -3410,7 +3496,8 @@ function renderMap() {
           const minX = Math.min(...movedBoxes.map(b => b.x)), maxX = Math.max(...movedBoxes.map(b => b.x + b.w));
           const minY = Math.min(...movedBoxes.map(b => b.y)), maxY = Math.max(...movedBoxes.map(b => b.y + b.h));
           const gBox = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-          const s = snapToBox(gBox, 'group', state.selectedIds, true);
+          const moveIdSet = new Set(groupDrag.items.map(en => en.it.id));
+          const s = snapToBox(gBox, 'group', moveIdSet, true);
           wx += s.dx; wy += s.dy;
           showGuides(s); buzzSnap(s); showReadout(s);
         } else { clearGuides(); }
@@ -3422,7 +3509,7 @@ function renderMap() {
       }
       return;
     }
-    if (resizing) {
+    if (resizing && resizing.pid === e.pointerId) {
       const dx = (e.clientX - resizing.sx) / pan.s, dy = (e.clientY - resizing.sy) / pan.s;
       let nw = Math.max(48, Math.round(resizing.ow + dx));
       let nh = Math.max(36, Math.round(resizing.oh + dy));
@@ -3438,7 +3525,7 @@ function renderMap() {
       resizing.el.style.width = nw + 'px'; resizing.el.style.height = nh + 'px';
       return;
     }
-    if (drag) {
+    if (drag && drag.pid === e.pointerId) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
       if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
         cancelLongPress();
@@ -3533,14 +3620,19 @@ function renderMap() {
       }
     }
     const lab = curLab();
-    if (resizing) {
-      resizing.el.classList.remove('resizing');
-      const rs = resizing; resizing = null;
+    if (resizing && resizing.pid === e.pointerId) {
+      const rs = resizing;
       clearGuides();
-      if (!cancelled && rs.changed) { pushHistory(lab, rs.preSnap); save(); }
+      if (cancelled) {
+        rollbackActiveGestures();
+      } else {
+        rs.el.classList.remove('resizing');
+        resizing = null;
+        if (rs.changed) { pushHistory(lab, rs.preSnap); save(); }
+      }
       return;
     }
-    if (marquee) {
+    if (marquee && marquee.pid === e.pointerId) {
       const mq = marquee; marquee = null;
       if (mq.el) mq.el.remove();
       if (!cancelled) {
@@ -3566,27 +3658,33 @@ function renderMap() {
       }
       return;
     }
-    if (groupDrag) {
-      const gd = groupDrag; groupDrag = null;
+    if (groupDrag && groupDrag.pid === e.pointerId) {
+      const gd = groupDrag;
       clearGuides();
-      if (!cancelled) {
+      if (cancelled) {
+        rollbackActiveGestures();
+      } else {
+        groupDrag = null;
         if (gd.moved) { pushHistory(lab, gd.preSnap); save(); }
         else {
           if (gd.wasSelected) state.selectedIds.delete(gd.clickedId);
           else state.selectedIds.add(gd.clickedId);
           draw();
         }
-      } else draw();
+      }
       return;
     }
-    if (drag) {
-      const d = drag; drag = null;
-      d.el.classList.remove('dragging');
+    if (drag && drag.pid === e.pointerId) {
+      const d = drag;
       clearGuides();
-      if (!cancelled) {
+      if (cancelled) {
+        rollbackActiveGestures();
+      } else {
+        drag = null;
+        d.el.classList.remove('dragging');
         if (d.moved) { pushHistory(lab, d.preSnap); save(); }
         else if (d.it.type === 'seat') openClient(d.it.id, false);
-      } else draw();
+      }
     }
   }
   canvas.addEventListener('pointerup', e => finishPointer(e, false));
@@ -3697,24 +3795,31 @@ async function removeItem(lab, id) {
 /* ---------- 客户详情弹层 ---------- */
 let refreshActiveMap = null;
 let editingSeatId = null;
+let editingSeatIsNew = false;
+let editingSeatDirty = false;
 let visitDraft = { photos: [], audio: null };
-let recorder = null, recChunks = [], recStream = null, recStopPromise = null, recStopResolve = null;
+let recorder = null, recChunks = [], recStream = null, recStopPromise = null, recStopResolve = null, recPending = false;
 
 function openClient(seatId, brandNew) {
   const lab = curLab();
   const seat = lab.items.find(i => i.id === seatId); if (!seat) return;
-  if (!seat.clientId) {
+  editingSeatIsNew = !seat.clientId || !lab.clients[seat.clientId];
+  editingSeatDirty = false;
+  if (editingSeatIsNew) {
     const cid = uid();
     lab.clients[cid] = { id: cid, name: '', grade: '', group: '', target: 'unknown', phone: '', memo: '', photos: [], visits: [] };
-    seat.clientId = cid; save();
+    seat.clientId = cid;
   }
   editingSeatId = seatId;
   renderSheet(brandNew);
   $('#overlay').classList.add('show');
 }
 
-function renderSheet(focusName) {
-  if ($('#recBtn') && $('#recBtn').classList.contains('recording')) stopRec(true);
+function renderSheet(focusName, preserveDraft = false) {
+  const prevNote = preserveDraft && $('#vNote') ? $('#vNote').value : '';
+  const prevDate = preserveDraft && $('#vDate') ? $('#vDate').value : '';
+  const isRecNow = !!(recorder && recorder.state === 'recording');
+  if (!preserveDraft && isRecNow) stopRec(true);
   const lab = curLab();
   const seat = lab.items.find(i => i.id === editingSeatId); if (!seat) return;
   const c = lab.clients[seat.clientId];
@@ -3774,8 +3879,8 @@ function renderSheet(focusName) {
       <div class="sheet-card-title">拜访记录<span class="sub">共 ${c.visits.length} 次</span></div>
       <div class="visit-composer">
         <div class="add-visit-top">
-          <input type="date" id="vDate" value="${today()}">
-          <input type="text" id="vNote" placeholder="这次聊了什么 / 下次何时来">
+          <input type="date" id="vDate" value="${esc(prevDate || today())}">
+          <input type="text" id="vNote" value="${esc(prevNote)}" placeholder="这次聊了什么 / 下次何时来">
         </div>
         <div class="vattach">
           <label class="attach-btn">${ICONS.camera}<span>照片</span><input type="file" id="vPhoto" accept="image/*" multiple hidden></label>
@@ -3809,7 +3914,7 @@ function renderSheet(focusName) {
   };
   const bind = (sel, key) => {
     $(sel).oninput = e => {
-      c[key] = e.target.value; save();
+      c[key] = e.target.value; editingSeatDirty = true; save();
       if (key === 'name') {
         $('#sheetTitle').textContent = c.name || '新座位客户';
         $('#sheetAvatar').textContent = c.name ? (c.name.length <= 2 ? c.name : c.name.slice(-2)) : '?';
@@ -3824,13 +3929,13 @@ function renderSheet(focusName) {
     if (navigator.clipboard && c.phone) navigator.clipboard.writeText(c.phone).then(() => toast('已复制联系方式'), () => toast('复制失败'));
   };
   sheet.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-    c.target = b.dataset.v; save(); haptic(5);
+    c.target = b.dataset.v; editingSeatDirty = true; save(); haptic(5);
     sheet.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
     $('#sheetAvatar').className = 'sheet-avatar ' + c.target;
     refreshSeatVisual(seat.id);
   });
   sheet.querySelectorAll('.vdel').forEach(b => b.onclick = () => {
-    c.visits.splice(+b.dataset.i, 1); save(); renderSheet(); toast('已删除该条记录');
+    c.visits.splice(+b.dataset.i, 1); editingSeatDirty = true; save(); renderSheet(false, true); toast('已删除该条记录');
   });
   sheet.querySelectorAll('.vphotos img, .photo-thumb img').forEach(img => img.onclick = () => openViewer(img.src));
   $('#addVisit').onclick = async () => {
@@ -3840,31 +3945,40 @@ function renderSheet(focusName) {
     if (!note && !hasAttach) { $('#vNote').focus(); toast('请填写内容或添加照片/语音'); return; }
     const entry = { date: $('#vDate').value || today(), note, photos: visitDraft.photos.slice(), audio: visitDraft.audio };
     c.visits.unshift(entry);
+    editingSeatDirty = true;
     if (save()) {
       visitDraft = { photos: [], audio: null };
-      renderSheet(); toast('已记一笔');
+      renderSheet(false, false); toast('已记一笔');
     } else {
       c.visits.shift();
     }
   };
   $('#vNote').onkeydown = e => { if (e.key === 'Enter') $('#addVisit').click(); };
-  $('#vPhoto').onchange = e => addVisitPhotos(e.target.files);
-  $('#fPhoto').onchange = e => addClientPhotos(c, e.target.files);
+  $('#vPhoto').onchange = e => { addVisitPhotos(e.target.files); e.target.value = ''; };
+  $('#fPhoto').onchange = e => { addClientPhotos(c, e.target.files); e.target.value = ''; };
   sheet.querySelectorAll('.pdel').forEach(b => b.onclick = () => {
-    c.photos.splice(+b.dataset.pdel, 1); save(); renderSheet();
+    c.photos.splice(+b.dataset.pdel, 1); editingSeatDirty = true; save(); renderSheet(false, true);
   });
   $('#delSeatBtn').onclick = async () => {
     if (await uiConfirm('删除这个座位及其客户记录？', '删除座位', '删除', true)) {
+      const delLabId = lab.id;
       pushHistory(lab);
       delete lab.clients[seat.clientId];
       lab.items = lab.items.filter(i => i.id !== seat.id);
+      state.selectedIds.delete(seat.id);
       save();
-      stopRec(true); visitDraft = { photos: [], audio: null }; editingSeatId = null;
+      stopRec(true); visitDraft = { photos: [], audio: null }; editingSeatId = null; editingSeatIsNew = false; editingSeatDirty = false;
       $('#overlay').classList.remove('show');
-      renderMap(); toast('已删除座位');
+      if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
+      toast('已删除座位', { label: '撤销', fn: () => applyHistory('undo', delLabId) });
     }
   };
   bindRecorder();
+  if (preserveDraft && recorder && recorder.state === 'recording') {
+    const rb = $('#recBtn'), rt = $('#recTip');
+    if (rb) { rb.classList.add('recording'); rb.innerHTML = '<span>⏹ 停止</span>'; }
+    if (rt) rt.textContent = '正在录音，再点一下结束';
+  }
   renderVisitDraft();
   if (focusName) setTimeout(() => $('#fName').focus(), 80);
 }
@@ -3909,8 +4023,11 @@ function addClientPhotos(c, files) {
     if (data) c.photos.push(data); else failed++;
     if (--left > 0) return;
     if (failed) toast(failed + ' 张图片读取失败');
-    if (save()) renderSheet();
-    else c.photos.length = prevLen;
+    if (c.photos.length > prevLen) {
+      editingSeatDirty = true;
+      if (save()) renderSheet(false, true);
+      else c.photos.length = prevLen;
+    }
   }));
 }
 
@@ -3970,8 +4087,23 @@ function bindRecorder() {
   }
   btn.onclick = async () => {
     if (recorder && recorder.state === 'recording') { stopRec(false); return; }
-    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (err) { tip.textContent = '未获得麦克风权限，请检查浏览器授权'; return; }
+    if (recPending) return;
+    recPending = true;
+    const startSeatId = editingSeatId;
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      const t = $('#recTip'); if (t) t.textContent = '未获得麦克风权限，请检查浏览器授权';
+      return;
+    } finally {
+      recPending = false;
+    }
+    if (!$('#overlay').classList.contains('show') || editingSeatId !== startSeatId) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    recStream = stream;
     recChunks = [];
     let mime = '';
     if (window.MediaRecorder.isTypeSupported) {
@@ -3979,7 +4111,7 @@ function bindRecorder() {
       else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
     }
     try { recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream); }
-    catch (err) { tip.textContent = '录音初始化失败'; stopRec(true); return; }
+    catch (err) { const t = $('#recTip'); if (t) t.textContent = '录音初始化失败'; stopRec(true); return; }
     recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     recorder.onstop = () => {
       const done = () => { if (recStopResolve) { recStopResolve(); recStopResolve = null; recStopPromise = null; } };
@@ -3987,8 +4119,9 @@ function bindRecorder() {
       const type = (recorder && recorder.mimeType) || mime || 'audio/webm';
       recorder = null;
       if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
-      btn.classList.remove('recording'); btn.innerHTML = ICONS.mic + '<span>录音</span>';
-      tip.textContent = '';
+      const b = $('#recBtn'), t = $('#recTip');
+      if (b) { b.classList.remove('recording'); b.innerHTML = ICONS.mic + '<span>录音</span>'; }
+      if (t) t.textContent = '';
       if (discard || !recChunks.length) { recChunks = []; done(); return; }
       const blob = new Blob(recChunks, { type });
       recChunks = [];
@@ -3998,8 +4131,9 @@ function bindRecorder() {
       r.readAsDataURL(blob);
     };
     recorder.start();
-    btn.classList.add('recording'); btn.innerHTML = '<span>⏹ 停止</span>';
-    tip.textContent = '正在录音，再点一下结束';
+    const bNow = $('#recBtn'), tNow = $('#recTip');
+    if (bNow) { bNow.classList.add('recording'); bNow.innerHTML = '<span>⏹ 停止</span>'; }
+    if (tNow) tNow.textContent = '正在录音，再点一下结束';
   };
 }
 
@@ -4013,13 +4147,12 @@ function closeSheet() {
   visitDraft = { photos: [], audio: null };
   const lab = curLab();
   const seat = lab && lab.items.find(i => i.id === editingSeatId);
-  if (seat && seat.clientId) {
-    const c = lab.clients[seat.clientId];
-    if (c && c.target === 'unknown' && !c.name && !c.memo && !c.visits.length && !c.grade && !c.group && !c.phone && !(c.photos && c.photos.length)) {
-      delete lab.clients[seat.clientId]; seat.clientId = null; save();
-    }
+  if (seat && seat.clientId && editingSeatIsNew && !editingSeatDirty) {
+    delete lab.clients[seat.clientId]; seat.clientId = null;
   }
   editingSeatId = null;
+  editingSeatIsNew = false;
+  editingSeatDirty = false;
   $('#overlay').classList.remove('show');
   if (state.view === 'map' && refreshActiveMap) refreshActiveMap();
 }
@@ -4125,7 +4258,12 @@ $('#import').onchange = e => {
       if (!d || !Array.isArray(d.units)) throw new Error('格式不对');
       if (!await uiConfirm('导入会覆盖当前全部数据，确定继续？', '导入备份', '覆盖导入', true)) return;
       migrateDb(d);
-      db = d; save(); state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null; state.sorting = false; state.selectedIds.clear(); render(); toast('导入成功');
+      const prevDb = db;
+      db = d;
+      if (!save()) { db = prevDb; return; }
+      state.history.clear();
+      state.view = 'units'; state.unitId = null; state.buildingId = null; state.labId = null; state.sorting = false; state.selectedIds.clear();
+      render(); toast('导入成功');
     } catch (err) { toast('导入失败：JSON 文件格式不对'); }
   };
   r.readAsText(f);
@@ -4187,10 +4325,10 @@ function exportLabPng() {
   ctx.fillStyle = '#1d1d1f';
   ctx.font = '700 21px ' + font;
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  ctx.fillText(lab.name, 24, 30);
+  ctx.fillText(lab.name, 24, 30, W - 130);
   ctx.fillStyle = '#6e6e73';
   ctx.font = '500 13px ' + font;
-  ctx.fillText(`${u.name}${b ? ' / ' + b.name : ''}  ·  目标 ${st.target}  ·  非目标 ${st.nontarget}  ·  待定 ${st.unknown}  ·  空位 ${st.vacant}`, 24, 58);
+  ctx.fillText(`${u.name}${b ? ' / ' + b.name : ''}  ·  目标 ${st.target}  ·  非目标 ${st.nontarget}  ·  待定 ${st.unknown}  ·  空位 ${st.vacant}`, 24, 58, W - 48);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#aeaeb2';
   ctx.fillText(today(), W - 24, 30);
@@ -4210,9 +4348,18 @@ function exportLabPng() {
       ctx.fillStyle = 'rgba(242,242,247,0.9)'; ctx.strokeStyle = 'rgba(142,142,147,0.55)'; ctx.setLineDash([5, 4]);
     }
     ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save();
     ctx.fillStyle = it.kind === 'window' ? '#0369a1' : '#6e6e73';
     ctx.font = '600 12px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(it.label || '地标', x + it.w / 2, y + it.h / 2);
+    const txt = it.label || '地标';
+    if (it.h > it.w * 1.6) {
+      ctx.translate(x + it.w / 2, y + it.h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(txt, 0, 0, Math.max(20, it.h - 10));
+    } else {
+      ctx.fillText(txt, x + it.w / 2, y + it.h / 2, Math.max(20, it.w - 8));
+    }
+    ctx.restore();
   });
 
   // 2. 实验台
@@ -4227,9 +4374,18 @@ function exportLabPng() {
     ctx.restore();
     rrect(x, y, it.w, it.h, 13);
     ctx.strokeStyle = 'rgba(0,122,255,0.34)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.save();
     ctx.fillStyle = '#0055b8'; ctx.font = '600 14px ' + font;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(it.label || '实验台', x + it.w / 2, y + it.h / 2);
+    const bTxt = it.label || '实验台';
+    if (it.h > it.w * 1.8) {
+      ctx.translate(x + it.w / 2, y + it.h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(bTxt, 0, 0, Math.max(24, it.h - 14));
+    } else {
+      ctx.fillText(bTxt, x + it.w / 2, y + it.h / 2, Math.max(24, it.w - 14));
+    }
+    ctx.restore();
   });
 
   // 3. 座位
